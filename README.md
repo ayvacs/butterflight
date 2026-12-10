@@ -1,36 +1,73 @@
-# butterflight
+<div align="center">
+    <h1>Butterflight</h1>
+    <p>
+        Human-first writing software designed to recognize
+        <br/>and empower the next generation of creatives,
+        <br/>so they can spend more time creating and less time dreaming.</p>
+    <img
+        alt="Shield showing last commit date"
+        src="https://img.shields.io/github/last-commit/ayvacs/butterflight">
+    <img
+        alt="Shield showing top language"
+        src="https://img.shields.io/github/languages/top/ayvacs/butterflight">
+    <img
+        alt="Shield showing build status"
+        src="https://img.shields.io/github/actions/workflow/status/ayvacs/butterflight/deploy.yml">
+    <br>
+    <img
+        alt="Shield showing repository license"
+        src="https://img.shields.io/github/license/ayvacs/butterflight">
+    <a href="https://good-labs.github.io/greater-good-affirmation">
+        <img
+            alt="Greater good affirmation"
+            src="https://good-labs.github.io/greater-good-affirmation/assets/images/badge.svg">
+    </a>
+</div>
 
-Human-first writing software designed to recognize and empower the next generation of creatives, so they can spend more time creating and less time dreaming.
+## Structure
 
-# Repo structure
-
-* `desktop`: Tauri v2 desktop app; React frontend; Rust host
-    * `src`: React desktop frontend
-    * `src-tauri`: Tauri v2 config, Rust host
-* `web`: Next.js website
-    `app`: Next.js routes and layouts
+* `desktop/`: Tauri v2 desktop app; React frontend; Rust host
+    * `src/`: React desktop frontend
+    * `src-tauri/`: Tauri v2 config, Rust host
+* `web/`: Next.js website
+    * `app/`: Next.js routes and layouts
 
 ## Prerequisites
 
-- Node.js supported by the installed Next.js version.
-- npm.
-- [Just](https://just.systems/).
-- Rust and the platform-specific prerequisites required by Tauri v2. See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+* Node.js `26.15.0`
+    * If you manage Node with `nvm`, run `nvm use` to switch to this version.
+* [Just](https://just.systems/man/en/installation.html) (for automation purposes).
+* Latest Rust stable
+    * If you manage Rust with `rustup`, run `rustup install stable` to update it.
+* All platform-specific [prerequisites](https://v2.tauri.app/start/prerequisites/) required by Tauri v2.
 
-## Develop, build, and check
+## Develop, build, check
 
-Run these commands from the repository root. Install JavaScript dependencies once with `just install`.
+Run all commands from the repository root:
 
 ```sh
-just dev                  # Run both apps together
-just dev-desktop
-just dev-web
+just install              # Install JavaScript dependencies
 
-just build                # Build each workspace frontend
-just build-desktop        # Build desktop installers with Tauri
-just build-web
 
-just lint
-just typecheck
+# Develop
+
+just dev                  # Run desktop app and website
+                          # together in dev mode
+just dev-desktop          # Run the Tauri desktop app in dev mode
+just dev-web              # Run the Next.js website in dev mode
+
+
+# Build
+
+just build                # Build all workspace frontends
+                          # (desktop and web)
+just build-desktop        # Bundle the desktop app and installers
+just build-web            # Build the Next.js website
+
+
+# Check
+
+just lint                 # Run linting across workspaces
+just typecheck            # Run TypeScript type-checking
 just check                # Run lint and typecheck
 ```
