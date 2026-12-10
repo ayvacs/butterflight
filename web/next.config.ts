@@ -7,8 +7,6 @@ const nextConfig: NextConfig = {
         unoptimized: true,
     },
     distDir: "../dist/web",
-    cacheComponents: true,
-    partialPrefetching: true,
     turbopack: {
         rules: {
             "*.css": {
