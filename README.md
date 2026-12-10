@@ -32,6 +32,8 @@
 * `web/`: Next.js website
     * `app/`: Next.js routes and layouts
 * `dist/`: Build output
+    * `bundles/desktop`: Compiled app binaries
+    * `web`: Compiled static website
 
 ## Prerequisites
 
