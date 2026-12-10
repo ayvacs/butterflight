@@ -1,51 +1,154 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useState } from "react";
+import { loadSavedDocuments, type SavedDocument } from "./documents";
 import "./App.css";
 
+function NewDocumentIcon() {
+    return (
+        <svg
+            aria-hidden="true"
+            viewBox="0 0 20 20"
+            fill="none"
+            className="new-document-icon"
+        >
+            <path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.8" />
+        </svg>
+    );
+}
+
+function DocumentIcon() {
+    return (
+        <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            className="document-icon"
+        >
+            <path
+                d="M7.5 3.75h6.25l4.75 4.75v11.75H7.5a2 2 0 0 1-2-2V5.75a2 2 0 0 1 2-2Z"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+            />
+            <path
+                d="M13.5 4v5h5M9 13h6M9 16.5h6"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+        </svg>
+    );
+}
+
 function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+    const [documents, setDocuments] = useState<SavedDocument[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [notice] = useState("");
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
+    useEffect(() => {
+        let cancelled = false;
 
-  return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
+        void loadSavedDocuments()
+            .then((loadedDocuments) => {
+                if (!cancelled) {
+                    setDocuments(loadedDocuments);
+                }
+            })
+            .catch((error: unknown) => {
+                if (!cancelled) {
+                    setLoadError(
+                        error instanceof Error
+                            ? error.message
+                            : "Unable to load documents from ~/.butterflight.",
+                    );
+                }
+            })
+            .finally(() => {
+                if (!cancelled) {
+                    setIsLoading(false);
+                }
+            });
 
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
-  );
+    return (
+        <div className="app-shell">
+            <header className="topbar">
+                <button
+                    className="new-document-button"
+                    type="button"
+                >
+                    <NewDocumentIcon />
+                    <span>New document</span>
+                </button>
+            </header>
+
+            <main className="home-content">
+                <section className="welcome-section" aria-labelledby="welcome-title">
+                    <h1 id="welcome-title">Welcome back.</h1>
+                </section>
+
+                <section className="library-section" aria-labelledby="library-title">
+                    <div className="library-heading">
+                        <div>
+                            <h2 id="library-title">Your documents</h2>
+                            <p className="document-count">
+                                {isLoading
+                                    ? "Loading documents..."
+                                    : loadError
+                                        ? "Unable to load documents"
+                                        : `${documents.length} ${documents.length === 1 ? "document" : "documents"
+                                        } in your library`}
+                            </p>
+                        </div>
+                    </div>
+
+                    {isLoading ? (
+                        <p className="library-message">Loading your documents...</p>
+                    ) : loadError ? (
+                        <p className="library-error" role="alert">
+                            {loadError}
+                        </p>
+                    ) : documents.length === 0 ? (
+                        <div className="empty-state">
+                            <h3>No saved documents yet</h3>
+                        </div>
+                    ) : (
+                        <div className="document-grid">
+                            {documents.map((document) => (
+                                <article
+                                    className={`document-card document-card-${document.color}`}
+                                    key={document.id}
+                                >
+                                    <div className="document-preview">
+                                        <DocumentIcon />
+                                        <p>{document.excerpt}</p>
+                                        <span className="preview-rule" />
+                                        <span className="preview-rule preview-rule-short" />
+                                    </div>
+                                    <div className="document-details">
+                                        <h3>{document.title}</h3>
+                                        <p className="document-meta">
+                                            <span>{document.updatedAt}</span>
+                                            <span aria-hidden="true">·</span>
+                                            <span>{document.wordCount.toLocaleString()} words</span>
+                                        </p>
+                                    </div>
+                                </article>
+                            ))}
+                        </div>
+                    )}
+                    <p className="notice" role="status" aria-live="polite">
+                        {notice}
+                    </p>
+                </section>
+            </main>
+        </div>
+    );
 }
 
 export default App;

@@ -32,8 +32,26 @@
 * `web/`: Next.js website
     * `app/`: Next.js routes and layouts
 * `dist/`: Build output
+    * `desktop/`: Compiled desktop frontend
+    * `web/`: Compiled website
     * `bundles/desktop`: Compiled app binaries
-    * `web`: Compiled static website
+
+## Local documents
+
+The app reads its library from `~/.butterflight/`. Store each document as a text or Markdown file directly in `~/.butterflight/docs/` and list it in `~/.butterflight/manifest.json` like:
+
+```json
+{
+    "documents": [
+        {
+            "id": "morning-pages",
+            "title": "Morning pages",
+            "file": "morning-pages.md",
+            "updatedAt": "2026-12-10T16:00:00Z"
+        }
+    ]
+}
+```
 
 ## Prerequisites
 
