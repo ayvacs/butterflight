@@ -1,0 +1,4 @@
+# Apps have their own individual gitignores,
+# so prefer to use those instead.
+
+node_modules/

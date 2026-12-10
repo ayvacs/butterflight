@@ -1,0 +1,22 @@
+{
+    "name": "butterflight",
+    "private": true,
+    "workspaces": [
+        "desktop",
+        "web",
+        "packages/*"
+    ],
+    "scripts": {
+        "dev": "concurrently --kill-others --names desktop,web \"npm:dev:desktop\" \"npm:dev:web\"",
+        "dev:desktop": "npm run tauri --workspace=@butterflight/desktop dev",
+        "dev:web": "npm run dev --workspace=@butterflight/web",
+        "build": "npm run build --workspaces --if-present",
+        "build:desktop": "npm run tauri --workspace=@butterflight/desktop build",
+        "build:web": "npm run build --workspace=@butterflight/web",
+        "lint": "npm run lint --workspaces --if-present",
+        "typecheck": "npm run typecheck --workspaces --if-present"
+    },
+    "devDependencies": {
+        "concurrently": "^9.1.2"
+    }
+}
