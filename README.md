@@ -31,6 +31,7 @@
     * `src-tauri/`: Tauri v2 config, Rust host
 * `web/`: Next.js website
     * `app/`: Next.js routes and layouts
+* `dist/`: Build output
 
 ## Prerequisites
 

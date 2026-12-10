@@ -2,3 +2,4 @@
 # so prefer to use those instead.
 
 node_modules/
+dist/

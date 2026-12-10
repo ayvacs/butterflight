@@ -14,6 +14,8 @@ build:
 
 build-desktop:
     npm run tauri --workspace=@butterflight/desktop build
+    mkdir -p dist/bundles/desktop
+    cp -R desktop/src-tauri/target/release/bundle/. dist/bundles/desktop/
 
 build-web:
     npm run build --workspace=@butterflight/web
