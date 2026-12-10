@@ -14,19 +14,23 @@ Human-first writing software designed to recognize and empower the next generati
 
 - Node.js supported by the installed Next.js version.
 - npm.
+- [Just](https://just.systems/).
 - Rust and the platform-specific prerequisites required by Tauri v2. See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ## Develop, build, and check
 
+Run these commands from the repository root. Install JavaScript dependencies once with `just install`.
+
 ```sh
-npm run dev               # Run both apps together
-npm run dev:desktop
-npm run dev:web
+just dev                  # Run both apps together
+just dev-desktop
+just dev-web
 
-npm run build             # Build each workspace frontend
-npm run build:desktop
-npm run build:web
+just build                # Build each workspace frontend
+just build-desktop        # Build desktop installers with Tauri
+just build-web
 
-npm run lint              # Run lint scripts
-npm run typecheck         # Run TypeScript checks
+just lint
+just typecheck
+just check                # Run lint and typecheck
 ```
