@@ -34,12 +34,12 @@ jobs:
               run: npm run build --workspace=@butterflight/web
 
             - name: Add CNAME
-              run: printf 'butterflight.ayvacs.com\n' > web/out/CNAME
+              run: printf 'butterflight.ayvacs.com\n' > dist/web/CNAME
 
             - name: Upload Pages artifact
               uses: actions/upload-pages-artifact@v3
               with:
-                  path: web/out
+                  path: dist/web
 
     deploy:
         environment:
