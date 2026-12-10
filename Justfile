@@ -1,7 +1,7 @@
 set shell := ["sh", "-cu"]
 
 dev:
-    ./node_modules/.bin/concurrently --kill-others --names desktop,web "npm run tauri --workspace=@butterflight/desktop dev" "npm run dev --workspace=@butterflight/web"
+    ./node_modules/.bin/concurrently --kill-others --names DESKTOP,WEBSITE "just dev-desktop" "just dev-web"
 
 dev-desktop:
     npm run tauri --workspace=@butterflight/desktop dev
@@ -30,3 +30,6 @@ check: lint typecheck
 
 install:
     npm install
+
+clean:
+    rm -rf dist/
