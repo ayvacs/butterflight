@@ -55,12 +55,14 @@ The app reads its library from `~/.butterflight/`. Store each document as a text
 
 ## Prerequisites
 
-* Node.js `26.15.0`
-    * If you manage Node with `nvm`, run `nvm use` to switch to this version.
-* [Just](https://just.systems/man/en/installation.html) (for automation purposes).
-* Latest Rust stable
+All of the following must be installed and added to your system's `PATH`.
+
+* [Node.js](https://nodejs.org/en/download) (26.15.0)
+    * If you manage Node with `nvm`, run `nvm use` to switch to this version. It will guide you on how to install it if you don't have it installed yet.
+* [Just](https://just.systems/man/en/packages.html) (latest)
+* [Rust](https://rust-lang.org/learn/get-started/) (latest stable)
     * If you manage Rust with `rustup`, run `rustup install stable` to update it.
-* All platform-specific [prerequisites](https://v2.tauri.app/start/prerequisites/) required by Tauri v2.
+* All of Tauri's [prerequisites](https://v2.tauri.app/start/prerequisites/)
 
 ## Develop, build, check
 
