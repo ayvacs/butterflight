@@ -44,7 +44,6 @@ function App() {
     const [documents, setDocuments] = useState<SavedDocument[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
-    const [notice] = useState("");
 
     useEffect(() => {
         let cancelled = false;
@@ -142,9 +141,6 @@ function App() {
                             ))}
                         </div>
                     )}
-                    <p className="notice" role="status" aria-live="polite">
-                        {notice}
-                    </p>
                 </section>
             </main>
         </div>
