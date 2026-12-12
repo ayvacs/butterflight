@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { loadSavedDocuments, type SavedDocument } from "./documents";
+import { Editor } from "./Editor";
 import "./App.css";
 
 function NewDocumentIcon() {
@@ -44,6 +45,7 @@ function App() {
     const [documents, setDocuments] = useState<SavedDocument[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
+    const [isEditing, setIsEditing] = useState(false);
 
     useEffect(() => {
         let cancelled = false;
@@ -74,12 +76,17 @@ function App() {
         };
     }, []);
 
+    if (isEditing) {
+        return <Editor onClose={() => setIsEditing(false)} />;
+    }
+
     return (
         <div className="app-shell">
             <header className="topbar">
                 <button
                     className="new-document-button"
                     type="button"
+                    onClick={() => setIsEditing(true)}
                 >
                     <NewDocumentIcon />
                     <span>New document</span>
@@ -122,6 +129,16 @@ function App() {
                                 <article
                                     className={`document-card document-card-${document.color}`}
                                     key={document.id}
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={() => setIsEditing(true)}
+                                    onKeyDown={(event) => {
+                                        if (event.key === "Enter" || event.key === " ") {
+                                            event.preventDefault();
+                                            setIsEditing(true);
+                                        }
+                                    }}
+                                    aria-label={`Open ${document.title} as a blank document`}
                                 >
                                     <div className="document-preview">
                                         <DocumentIcon />
