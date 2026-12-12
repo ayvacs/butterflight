@@ -1,4 +1,4 @@
-import { BaseDirectory, exists, readTextFile } from "@tauri-apps/plugin-fs";
+import { BaseDirectory, exists, mkdir, readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 
 type DocumentColor = "lavender" | "peach" | "sage" | "blue";
 
@@ -10,6 +10,8 @@ export type SavedDocument = {
   wordCount: number;
   color: DocumentColor;
 };
+
+export type OpenDocument = SavedDocument & { content: string; file: string };
 
 type ManifestEntry = {
   id: string;
@@ -149,4 +151,44 @@ export async function loadSavedDocuments(): Promise<SavedDocument[]> {
       };
     }),
   );
+}
+
+async function readManifest(): Promise<ManifestEntry[]> {
+  const hasManifest = await exists(manifestPath, { baseDir: BaseDirectory.Home });
+  if (!hasManifest) return [];
+  const rawManifest = await readTextFile(manifestPath, { baseDir: BaseDirectory.Home });
+  let value: unknown;
+  try { value = JSON.parse(rawManifest); } catch { throw new Error("manifest.json is not valid JSON."); }
+  return parseManifest(value);
+}
+
+export async function loadDocument(id: string): Promise<OpenDocument> {
+  const entries = await readManifest();
+  const index = entries.findIndex((entry) => entry.id === id);
+  if (index < 0) throw new Error("This document is no longer in your library.");
+  const entry = entries[index];
+  const content = await readTextFile(`.butterflight/docs/${entry.file}`, { baseDir: BaseDirectory.Home });
+  return {
+    id: entry.id, title: entry.title, file: entry.file, content,
+    excerpt: createExcerpt(content), updatedAt: formatUpdatedAt(entry.updatedAt),
+    wordCount: countWords(content), color: documentColors[index % documentColors.length],
+  };
+}
+
+function slugify(title: string): string {
+  return title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "untitled";
+}
+
+export async function saveDocument(id: string | null, title: string, content: string): Promise<string> {
+  const cleanTitle = title.trim() || "Untitled document";
+  const entries = await readManifest();
+  const existing = id ? entries.find((entry) => entry.id === id) : undefined;
+  const documentId = existing?.id ?? `${slugify(cleanTitle)}-${Date.now().toString(36)}`;
+  const file = existing?.file ?? `${documentId}.md`;
+  await mkdir(".butterflight/docs", { baseDir: BaseDirectory.Home, recursive: true });
+  await writeTextFile(`.butterflight/docs/${file}`, content, { baseDir: BaseDirectory.Home });
+  const nextEntry: ManifestEntry = { id: documentId, title: cleanTitle, file, updatedAt: new Date().toISOString() };
+  const nextEntries = existing ? entries.map((entry) => entry.id === documentId ? nextEntry : entry) : [...entries, nextEntry];
+  await writeTextFile(manifestPath, JSON.stringify({ documents: nextEntries }, null, 2) + "\n", { baseDir: BaseDirectory.Home });
+  return documentId;
 }

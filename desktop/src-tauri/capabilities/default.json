@@ -24,6 +24,17 @@
           "path": "$HOME/.butterflight/docs/*"
         }
       ]
+    },
+    {
+      "identifier": "fs:allow-mkdir",
+      "allow": [{ "path": "$HOME/.butterflight/docs" }]
+    },
+    {
+      "identifier": "fs:allow-write-text-file",
+      "allow": [
+        { "path": "$HOME/.butterflight/manifest.json" },
+        { "path": "$HOME/.butterflight/docs/*" }
+      ]
     }
   ]
 }

@@ -46,6 +46,8 @@ function App() {
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [isEditing, setIsEditing] = useState(false);
+    const [activeDocument, setActiveDocument] = useState<SavedDocument | null>(null);
+    const [refreshKey, setRefreshKey] = useState(0);
 
     useEffect(() => {
         let cancelled = false;
@@ -74,10 +76,10 @@ function App() {
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [refreshKey]);
 
     if (isEditing) {
-        return <Editor onClose={() => setIsEditing(false)} />;
+        return <Editor document={activeDocument} onSaved={() => setRefreshKey((key) => key + 1)} onClose={() => { setIsEditing(false); setActiveDocument(null); }} />;
     }
 
     return (
@@ -86,7 +88,7 @@ function App() {
                 <button
                     className="new-document-button"
                     type="button"
-                    onClick={() => setIsEditing(true)}
+                    onClick={() => { setActiveDocument(null); setIsEditing(true); }}
                 >
                     <NewDocumentIcon />
                     <span>New document</span>
@@ -131,14 +133,15 @@ function App() {
                                     key={document.id}
                                     role="button"
                                     tabIndex={0}
-                                    onClick={() => setIsEditing(true)}
+                                    onClick={() => { setActiveDocument(document); setIsEditing(true); }}
                                     onKeyDown={(event) => {
                                         if (event.key === "Enter" || event.key === " ") {
                                             event.preventDefault();
+                                            setActiveDocument(document);
                                             setIsEditing(true);
                                         }
                                     }}
-                                    aria-label={`Open ${document.title} as a blank document`}
+                                    aria-label={`Open ${document.title}`}
                                 >
                                     <div className="document-preview">
                                         <DocumentIcon />

@@ -10,6 +10,7 @@ import { $getRoot, $getSelection, $isRangeSelection, $isTextNode, $setTextFormat
 import { INSERT_ORDERED_LIST_COMMAND, INSERT_UNORDERED_LIST_COMMAND, ListNode, ListItemNode } from "@lexical/list";
 import { OnChangePlugin } from "@lexical/react/LexicalOnChangePlugin";
 import type { EditorState } from "lexical";
+import { loadDocument, saveDocument, type SavedDocument } from "./documents";
 import "./Editor.css";
 
 const editorTheme = {
@@ -106,13 +107,38 @@ function FormattingShortcutsPlugin() {
     return null;
 }
 
-function BlankDocument({ onClose }: { onClose: () => void }) {
-    const [title, setTitle] = useState("");
+function BlankDocument({ document, onClose, onSaved }: { document: SavedDocument | null; onClose: () => void; onSaved: () => void }) {
+    const [title, setTitle] = useState(document?.title ?? "");
+    const [initialContent, setInitialContent] = useState("");
+    const [documentId, setDocumentId] = useState(document?.id ?? null);
+    const [content, setContent] = useState("");
+    const [isLoading, setIsLoading] = useState(Boolean(document));
+    const [isSaving, setIsSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
     const [wordCount, setWordCount] = useState(0);
+    useEffect(() => {
+        if (!document) return;
+        let cancelled = false;
+        void loadDocument(document.id).then((loaded) => {
+            if (!cancelled) { setInitialContent(loaded.content); setContent(loaded.content); }
+        }).catch((reason: unknown) => {
+            if (!cancelled) setError(reason instanceof Error ? reason.message : "Unable to open this document.");
+        }).finally(() => { if (!cancelled) setIsLoading(false); });
+        return () => { cancelled = true; };
+    }, [document]);
+    const save = async () => {
+        setIsSaving(true); setError(null);
+        try { setDocumentId(await saveDocument(documentId, title, content)); onSaved(); }
+        catch (reason) { setError(reason instanceof Error ? reason.message : "Unable to save this document."); }
+        finally { setIsSaving(false); }
+    };
     const config = {
         namespace: "ButterflightEditor",
         theme: editorTheme,
         nodes: [ListNode, ListItemNode],
+        editorState: initialContent ? JSON.stringify({
+            root: { children: initialContent.split(/\n/).map((line) => ({ children: line ? [{ detail: 0, format: 0, mode: "normal", style: "", text: line, type: "text", version: 1 }] : [], direction: null, format: "", indent: 0, type: "paragraph", version: 1 })), direction: null, format: "", indent: 0, type: "root", version: 1 },
+        }) : undefined,
         onError(error: Error) { throw error; },
     };
     const updateWordCount = (state: EditorState) => {
@@ -127,11 +153,14 @@ function BlankDocument({ onClose }: { onClose: () => void }) {
                 <button className="editor-back-button" type="button" onClick={onClose} aria-label="Back to documents">← <span>Library</span></button>
                 <div className="editor-header-title">Butterflight</div>
                 <div className="editor-header-meta">{wordCount} {wordCount === 1 ? "word" : "words"}</div>
+                <button className="editor-save-button" type="button" onClick={() => void save()} disabled={isSaving || isLoading || Boolean(document && error)}>{isSaving ? "Saving..." : "Save"}</button>
             </header>
-            <LexicalComposer initialConfig={config}>
+            {!isLoading && <LexicalComposer initialConfig={config}>
                 <main className="editor-workspace">
                     <div className="editor-document">
                         <input className="editor-title" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Untitled document" aria-label="Document title" />
+                        {isLoading ? <p>Loading document...</p> : null}
+                        {error ? <p role="alert">{error}</p> : null}
                         <Toolbar />
                         <div className="editor-writing-area">
                             <RichTextPlugin
@@ -142,15 +171,15 @@ function BlankDocument({ onClose }: { onClose: () => void }) {
                             <HistoryPlugin />
                             <ListPlugin />
                             <FormattingShortcutsPlugin />
-                            <OnChangePlugin onChange={updateWordCount} />
+                            <OnChangePlugin onChange={(state) => { updateWordCount(state); state.read(() => setContent($getRoot().getTextContent())); }} />
                         </div>
                     </div>
                 </main>
-            </LexicalComposer>
+            </LexicalComposer>}
         </div>
     );
 }
 
-export function Editor({ onClose }: { onClose: () => void }) {
-    return <BlankDocument onClose={onClose} />;
+export function Editor({ document = null, onClose, onSaved }: { document?: SavedDocument | null; onClose: () => void; onSaved: () => void }) {
+    return <BlankDocument document={document} onClose={onClose} onSaved={onSaved} />;
 }
