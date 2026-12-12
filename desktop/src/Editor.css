@@ -76,6 +76,11 @@
 .editor-heading-two { margin: 18px 0 8px; font: 600 22px Georgia, serif; }
 .editor-list-ol, .editor-list-ul { padding-left: 28px; }
 .editor-list-item { padding-left: 3px; }
+.editor-text-bold { font-weight: 700; }
+.editor-text-italic { font-style: italic; }
+.editor-text-underline { text-decoration-line: underline; text-underline-offset: 0.14em; }
+.editor-text-strikethrough { text-decoration-line: line-through; }
+.editor-text-underline-strikethrough { text-decoration-line: underline line-through; text-underline-offset: 0.14em; }
 
 @media (max-width: 560px) {
   .editor-header { height: 58px; }
