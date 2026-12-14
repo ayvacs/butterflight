@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
@@ -6,7 +6,7 @@ import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { ListPlugin } from "@lexical/react/LexicalListPlugin";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
-import { $getRoot, $getSelection, $isRangeSelection, $isTextNode, $setTextFormat, COMMAND_PRIORITY_HIGH, createCommand, FORMAT_ELEMENT_COMMAND, KEY_DOWN_COMMAND, type ElementFormatType, type TextFormatType } from "lexical";
+import { $getRoot, $getSelection, $isElementNode, $isRangeSelection, $isTextNode, $setTextFormat, COMMAND_PRIORITY_HIGH, createCommand, FORMAT_ELEMENT_COMMAND, KEY_DOWN_COMMAND, type ElementFormatType, type TextFormatType } from "lexical";
 import { INSERT_ORDERED_LIST_COMMAND, INSERT_UNORDERED_LIST_COMMAND, ListNode, ListItemNode } from "@lexical/list";
 import { OnChangePlugin } from "@lexical/react/LexicalOnChangePlugin";
 import type { EditorState } from "lexical";
@@ -28,12 +28,13 @@ const editorTheme = {
 
 const TOGGLE_TEXT_FORMAT_COMMAND = createCommand<TextFormatType>("TOGGLE_TEXT_FORMAT_COMMAND");
 
-function ToolbarButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+function ToolbarButton({ label, onClick, children, pressed }: { label: string; onClick: () => void; children: React.ReactNode; pressed?: boolean }) {
     return (
         <button
             type="button"
             className="editor-tool-button"
             aria-label={label}
+            aria-pressed={pressed}
             title={label}
             onMouseDown={(event) => event.preventDefault()}
             onClick={onClick}
@@ -43,21 +44,61 @@ function ToolbarButton({ label, onClick, children }: { label: string; onClick: (
     );
 }
 
+function AlignmentIcon({ align }: { align: "left" | "center" }) {
+    const lastLine = align === "center" ? "M4 12.5h8" : "M2 12.5h8";
+    return (
+        <svg className="editor-align-glyph" aria-hidden="true" viewBox="0 0 16 16" fill="none">
+            <path d={`M2 3.5h12M2 8h12${lastLine}`} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+    );
+}
+
 function Toolbar() {
     const [editor] = useLexicalComposerContext();
+    const [activeFormats, setActiveFormats] = useState({ bold: false, italic: false, underline: false });
+    const [alignment, setAlignment] = useState<ElementFormatType>("left");
     const formatText = (format: TextFormatType) => editor.dispatchCommand(TOGGLE_TEXT_FORMAT_COMMAND, format);
     const formatElement = (format: ElementFormatType) => editor.dispatchCommand(FORMAT_ELEMENT_COMMAND, format);
+
+    useEffect(() => editor.registerUpdateListener(({ editorState }) => {
+        editorState.read(() => {
+            const selection = $getSelection();
+            if (!$isRangeSelection(selection)) {
+                setActiveFormats({ bold: false, italic: false, underline: false });
+                setAlignment("left");
+                return;
+            }
+
+            setActiveFormats({
+                bold: selection.hasFormat("bold"),
+                italic: selection.hasFormat("italic"),
+                underline: selection.hasFormat("underline"),
+            });
+
+            const anchorNode = selection.anchor.getNode();
+            const blockNode = $isElementNode(anchorNode) ? anchorNode : anchorNode.getParent();
+            const format = $isElementNode(blockNode) ? blockNode.getFormatType() : "left";
+            setAlignment(format || "left");
+        });
+    }), [editor]);
+
     return (
         <div className="editor-toolbar" role="toolbar" aria-label="Text formatting">
-            <ToolbarButton label="Bold" onClick={() => formatText("bold")}><strong>B</strong></ToolbarButton>
-            <ToolbarButton label="Italic" onClick={() => formatText("italic")}><em>I</em></ToolbarButton>
-            <ToolbarButton label="Underline" onClick={() => formatText("underline")}><u>U</u></ToolbarButton>
-            <span className="editor-toolbar-divider" />
-            <ToolbarButton label="Align left" onClick={() => formatElement("left")}>≡</ToolbarButton>
-            <ToolbarButton label="Align center" onClick={() => formatElement("center")}>≡</ToolbarButton>
-            <span className="editor-toolbar-divider" />
-            <ToolbarButton label="Bulleted list" onClick={() => editor.dispatchCommand(INSERT_UNORDERED_LIST_COMMAND, undefined)}>• List</ToolbarButton>
-            <ToolbarButton label="Numbered list" onClick={() => editor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND, undefined)}>1. List</ToolbarButton>
+            <div className="editor-toolbar-group" role="group" aria-label="Text style">
+                <ToolbarButton label="Bold" pressed={activeFormats.bold} onClick={() => formatText("bold")}><strong>B</strong></ToolbarButton>
+                <ToolbarButton label="Italic" pressed={activeFormats.italic} onClick={() => formatText("italic")}><em>I</em></ToolbarButton>
+                <ToolbarButton label="Underline" pressed={activeFormats.underline} onClick={() => formatText("underline")}><u>U</u></ToolbarButton>
+            </div>
+            <span className="editor-toolbar-divider" aria-hidden="true" />
+            <div className="editor-toolbar-group" role="group" aria-label="Text alignment">
+                <ToolbarButton label="Align left" pressed={alignment === "left"} onClick={() => formatElement("left")}><AlignmentIcon align="left" /></ToolbarButton>
+                <ToolbarButton label="Align center" pressed={alignment === "center"} onClick={() => formatElement("center")}><AlignmentIcon align="center" /></ToolbarButton>
+            </div>
+            <span className="editor-toolbar-divider" aria-hidden="true" />
+            <div className="editor-toolbar-group" role="group" aria-label="Lists">
+                <ToolbarButton label="Bulleted list" onClick={() => editor.dispatchCommand(INSERT_UNORDERED_LIST_COMMAND, undefined)}>Bulleted list</ToolbarButton>
+                <ToolbarButton label="Numbered list" onClick={() => editor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND, undefined)}>Numbered list</ToolbarButton>
+            </div>
         </div>
     );
 }
@@ -114,7 +155,11 @@ function BlankDocument({ document, onClose, onSaved }: { document: SavedDocument
     const [content, setContent] = useState("");
     const [isLoading, setIsLoading] = useState(Boolean(document));
     const [isSaving, setIsSaving] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [saveError, setSaveError] = useState<string | null>(null);
+    const [isDirty, setIsDirty] = useState(false);
+    const [isSaved, setIsSaved] = useState(false);
+    const editVersion = useRef(0);
     const [wordCount, setWordCount] = useState(0);
     useEffect(() => {
         if (!document) return;
@@ -122,15 +167,32 @@ function BlankDocument({ document, onClose, onSaved }: { document: SavedDocument
         void loadDocument(document.id).then((loaded) => {
             if (!cancelled) { setInitialContent(loaded.content); setContent(loaded.content); }
         }).catch((reason: unknown) => {
-            if (!cancelled) setError(reason instanceof Error ? reason.message : "Unable to open this document.");
+            if (!cancelled) setLoadError(reason instanceof Error ? reason.message : "Unable to open this document.");
         }).finally(() => { if (!cancelled) setIsLoading(false); });
         return () => { cancelled = true; };
     }, [document]);
+    const markEdited = () => {
+        editVersion.current += 1;
+        setIsDirty(true);
+        setIsSaved(false);
+    };
     const save = async () => {
-        setIsSaving(true); setError(null);
-        try { setDocumentId(await saveDocument(documentId, title, content)); onSaved(); }
-        catch (reason) { setError(reason instanceof Error ? reason.message : "Unable to save this document."); }
+        const versionAtSave = editVersion.current;
+        setIsSaving(true);
+        setSaveError(null);
+        setIsSaved(false);
+        let didSave = false;
+        try {
+            setDocumentId(await saveDocument(documentId, title, content));
+            onSaved();
+            didSave = true;
+        }
+        catch (reason) { setSaveError(reason instanceof Error ? reason.message : "Unable to save this document."); }
         finally { setIsSaving(false); }
+        if (didSave && versionAtSave === editVersion.current) {
+            setIsDirty(false);
+            setIsSaved(true);
+        }
     };
     const config = {
         namespace: "ButterflightEditor",
@@ -152,15 +214,24 @@ function BlankDocument({ document, onClose, onSaved }: { document: SavedDocument
             <header className="editor-header">
                 <button className="editor-back-button" type="button" onClick={onClose} aria-label="Back to documents">← <span>Library</span></button>
                 <div className="editor-header-title">Butterflight</div>
-                <div className="editor-header-meta">{wordCount} {wordCount === 1 ? "word" : "words"}</div>
-                <button className="editor-save-button" type="button" onClick={() => void save()} disabled={isSaving || isLoading || Boolean(document && error)}>{isSaving ? "Saving..." : "Save"}</button>
+                <div className="editor-header-meta">
+                    <span className={`editor-save-status${loadError || saveError ? " is-error" : isSaved ? " is-saved" : ""}`} role="status" aria-live="polite">
+                        {loadError ? "Unable to open" : saveError ? "Save failed" : isSaving ? "Saving..." : isSaved ? "Saved" : isDirty ? "Unsaved changes" : ""}
+                    </span>
+                    <span>{wordCount} {wordCount === 1 ? "word" : "words"}</span>
+                </div>
+                <button className="editor-save-button" type="button" onClick={() => void save()} disabled={isSaving || isLoading || Boolean(document && loadError)}>{isSaving ? "Saving..." : "Save"}</button>
             </header>
-            {!isLoading && <LexicalComposer initialConfig={config}>
+            {isLoading ? (
+                <main className="editor-workspace">
+                    <p className="editor-loading" role="status">Opening your document...</p>
+                </main>
+            ) : <LexicalComposer initialConfig={config}>
                 <main className="editor-workspace">
                     <div className="editor-document">
-                        <input className="editor-title" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Untitled document" aria-label="Document title" />
-                        {isLoading ? <p>Loading document...</p> : null}
-                        {error ? <p role="alert">{error}</p> : null}
+                        <input className="editor-title" value={title} onChange={(event) => { setTitle(event.target.value); markEdited(); }} placeholder="Untitled document" aria-label="Document title" />
+                        {loadError ? <p className="editor-error" role="alert">{loadError}</p> : null}
+                        {saveError ? <p className="editor-error" role="alert">{saveError}</p> : null}
                         <Toolbar />
                         <div className="editor-writing-area">
                             <RichTextPlugin
@@ -171,7 +242,16 @@ function BlankDocument({ document, onClose, onSaved }: { document: SavedDocument
                             <HistoryPlugin />
                             <ListPlugin />
                             <FormattingShortcutsPlugin />
-                            <OnChangePlugin onChange={(state) => { updateWordCount(state); state.read(() => setContent($getRoot().getTextContent())); }} />
+                            <OnChangePlugin onChange={(state) => {
+                                updateWordCount(state);
+                                state.read(() => {
+                                    const nextContent = $getRoot().getTextContent();
+                                    if (nextContent !== content) {
+                                        setContent(nextContent);
+                                        markEdited();
+                                    }
+                                });
+                            }} />
                         </div>
                     </div>
                 </main>
