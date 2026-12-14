@@ -7,6 +7,7 @@ export type SavedDocument = {
   title: string;
   excerpt: string;
   updatedAt: string;
+  updatedAtTimestamp: number;
   wordCount: number;
   color: DocumentColor;
 };
@@ -146,6 +147,7 @@ export async function loadSavedDocuments(): Promise<SavedDocument[]> {
         title: entry.title,
         excerpt: createExcerpt(content),
         updatedAt: formatUpdatedAt(entry.updatedAt),
+        updatedAtTimestamp: Date.parse(entry.updatedAt),
         wordCount: countWords(content),
         color: documentColors[index % documentColors.length],
       };
@@ -171,6 +173,7 @@ export async function loadDocument(id: string): Promise<OpenDocument> {
   return {
     id: entry.id, title: entry.title, file: entry.file, content,
     excerpt: createExcerpt(content), updatedAt: formatUpdatedAt(entry.updatedAt),
+    updatedAtTimestamp: Date.parse(entry.updatedAt),
     wordCount: countWords(content), color: documentColors[index % documentColors.length],
   };
 }
