@@ -40,14 +40,18 @@
 
 The app reads its library from `~/.butterflight/`. Store each document as a text or Markdown file directly in `~/.butterflight/docs/` and list it in `~/.butterflight/manifest.json` like:
 
+The manifest has a top-level `manifestVersion`. Older manifests without this field are treated as version 1. Additive optional fields should not require a version bump, and unknown fields in a manifest are preserved when documents are updated. A newer unsupported manifest version is reported without modifying the library, so update Butterflight before opening or saving it. The per-document `contentFormatVersion` describes text serialization separately from the manifest schema.
+
 ```json
 {
+    "manifestVersion": 1,
     "documents": [
         {
             "id": "morning-pages",
             "title": "Morning pages",
             "file": "morning-pages.md",
-            "updatedAt": "2026-12-10T16:00:00Z"
+            "updatedAt": "2026-12-10T16:00:00Z",
+            "contentFormatVersion": 2
         }
     ]
 }
@@ -93,4 +97,5 @@ just build-web            # Build the Next.js website
 just lint                 # Run linting across workspaces
 just typecheck            # Run TypeScript type-checking
 just check                # Run lint and typecheck
+just test                 # Run node.js tests
 ```

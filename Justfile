@@ -31,5 +31,8 @@ check: lint typecheck
 install:
     npm install
 
+test:
+    node --test
+
 clean:
     rm -rf dist/
