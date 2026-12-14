@@ -14,22 +14,44 @@ export type SavedDocument = {
 
 export type OpenDocument = SavedDocument & { content: string; file: string };
 
-type ManifestEntry = {
+type ManifestEntry = Record<string, unknown> & {
   id: string;
   title: string;
   file: string;
   updatedAt: string;
+  contentFormatVersion: 1 | 2;
+};
+
+type Manifest = Record<string, unknown> & {
+  manifestVersion: number;
+  documents: ManifestEntry[];
 };
 
 const documentColors: DocumentColor[] = ["lavender", "peach", "sage", "blue"];
 const manifestPath = ".butterflight/manifest.json";
+const currentManifestVersion = 1;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function parseManifest(value: unknown): ManifestEntry[] {
-  if (!isRecord(value) || !Array.isArray(value.documents)) {
+export function parseManifest(value: unknown): Manifest {
+  if (!isRecord(value)) {
+    throw new Error("manifest.json must contain a JSON object.");
+  }
+
+  const manifestVersion = Object.prototype.hasOwnProperty.call(value, "manifestVersion")
+    ? value.manifestVersion
+    : 0;
+  if (typeof manifestVersion !== "number" || !Number.isInteger(manifestVersion) || manifestVersion < 0) {
+    throw new Error('manifest.json "manifestVersion" must be a non-negative integer.');
+  }
+  if (manifestVersion > currentManifestVersion) {
+    throw new Error(
+      `This library uses manifest version ${manifestVersion}, but this version of Butterflight supports up to version ${currentManifestVersion}. Update Butterflight to open or save these documents.`,
+    );
+  }
+  if (!Array.isArray(value.documents)) {
     throw new Error('manifest.json must contain a "documents" array.');
   }
 
@@ -39,6 +61,9 @@ function parseManifest(value: unknown): ManifestEntry[] {
     }
 
     const { id, title, file, updatedAt } = item;
+    const contentFormatVersion = Object.prototype.hasOwnProperty.call(item, "contentFormatVersion")
+      ? item.contentFormatVersion
+      : 1;
     if (
       typeof id !== "string" ||
       id.trim() === "" ||
@@ -47,7 +72,8 @@ function parseManifest(value: unknown): ManifestEntry[] {
       typeof file !== "string" ||
       file.trim() === "" ||
       typeof updatedAt !== "string" ||
-      Number.isNaN(Date.parse(updatedAt))
+      Number.isNaN(Date.parse(updatedAt)) ||
+      (contentFormatVersion !== 1 && contentFormatVersion !== 2)
     ) {
       throw new Error(
         `Document ${index + 1} in manifest.json must have a non-empty id, title, filename, and valid updatedAt date.`,
@@ -67,10 +93,12 @@ function parseManifest(value: unknown): ManifestEntry[] {
     }
 
     return {
+      ...item,
       id: id.trim(),
       title: title.trim(),
       file: filename,
       updatedAt,
+      contentFormatVersion,
     };
   });
 
@@ -82,7 +110,11 @@ function parseManifest(value: unknown): ManifestEntry[] {
     ids.add(entry.id);
   }
 
-  return entries;
+  return {
+    ...value,
+    manifestVersion: currentManifestVersion,
+    documents: entries,
+  };
 }
 
 function createExcerpt(content: string): string {
@@ -106,6 +138,13 @@ function countWords(content: string): number {
   return text === "" ? 0 : text.split(/\s+/).length;
 }
 
+function normalizeContent(content: string, formatVersion: ManifestEntry["contentFormatVersion"]): string {
+  const normalizedLineEndings = content.replace(/\r\n?/g, "\n");
+  return formatVersion === 1
+    ? normalizedLineEndings.replace(/\n\n/g, "\n")
+    : normalizedLineEndings;
+}
+
 function formatUpdatedAt(updatedAt: string): string {
   const date = new Date(updatedAt);
   return `Edited ${date.toLocaleDateString(undefined, {
@@ -115,12 +154,12 @@ function formatUpdatedAt(updatedAt: string): string {
   })}`;
 }
 
-export async function loadSavedDocuments(): Promise<SavedDocument[]> {
+async function readManifest(): Promise<Manifest> {
   const hasManifest = await exists(manifestPath, {
     baseDir: BaseDirectory.Home,
   });
   if (!hasManifest) {
-    return [];
+    return { manifestVersion: currentManifestVersion, documents: [] };
   }
 
   const rawManifest = await readTextFile(manifestPath, {
@@ -134,13 +173,18 @@ export async function loadSavedDocuments(): Promise<SavedDocument[]> {
     throw new Error("manifest.json is not valid JSON.");
   }
 
-  const entries = parseManifest(manifest);
+  return parseManifest(manifest);
+}
+
+export async function loadSavedDocuments(): Promise<SavedDocument[]> {
+  const { documents: entries } = await readManifest();
   return Promise.all(
     entries.map(async (entry, index) => {
-      const content = await readTextFile(
+      const rawContent = await readTextFile(
         `.butterflight/docs/${entry.file}`,
         { baseDir: BaseDirectory.Home },
       );
+      const content = normalizeContent(rawContent, entry.contentFormatVersion);
 
       return {
         id: entry.id,
@@ -155,21 +199,13 @@ export async function loadSavedDocuments(): Promise<SavedDocument[]> {
   );
 }
 
-async function readManifest(): Promise<ManifestEntry[]> {
-  const hasManifest = await exists(manifestPath, { baseDir: BaseDirectory.Home });
-  if (!hasManifest) return [];
-  const rawManifest = await readTextFile(manifestPath, { baseDir: BaseDirectory.Home });
-  let value: unknown;
-  try { value = JSON.parse(rawManifest); } catch { throw new Error("manifest.json is not valid JSON."); }
-  return parseManifest(value);
-}
-
 export async function loadDocument(id: string): Promise<OpenDocument> {
-  const entries = await readManifest();
+  const { documents: entries } = await readManifest();
   const index = entries.findIndex((entry) => entry.id === id);
   if (index < 0) throw new Error("This document is no longer in your library.");
   const entry = entries[index];
-  const content = await readTextFile(`.butterflight/docs/${entry.file}`, { baseDir: BaseDirectory.Home });
+  const rawContent = await readTextFile(`.butterflight/docs/${entry.file}`, { baseDir: BaseDirectory.Home });
+  const content = normalizeContent(rawContent, entry.contentFormatVersion);
   return {
     id: entry.id, title: entry.title, file: entry.file, content,
     excerpt: createExcerpt(content), updatedAt: formatUpdatedAt(entry.updatedAt),
@@ -184,14 +220,25 @@ function slugify(title: string): string {
 
 export async function saveDocument(id: string | null, title: string, content: string): Promise<string> {
   const cleanTitle = title.trim() || "Untitled document";
-  const entries = await readManifest();
-  const existing = id ? entries.find((entry) => entry.id === id) : undefined;
+  const normalizedContent = normalizeContent(content, 2);
+  const manifest = await readManifest();
+  const existing = id ? manifest.documents.find((entry) => entry.id === id) : undefined;
   const documentId = existing?.id ?? `${slugify(cleanTitle)}-${Date.now().toString(36)}`;
   const file = existing?.file ?? `${documentId}.md`;
   await mkdir(".butterflight/docs", { baseDir: BaseDirectory.Home, recursive: true });
-  await writeTextFile(`.butterflight/docs/${file}`, content, { baseDir: BaseDirectory.Home });
-  const nextEntry: ManifestEntry = { id: documentId, title: cleanTitle, file, updatedAt: new Date().toISOString() };
-  const nextEntries = existing ? entries.map((entry) => entry.id === documentId ? nextEntry : entry) : [...entries, nextEntry];
-  await writeTextFile(manifestPath, JSON.stringify({ documents: nextEntries }, null, 2) + "\n", { baseDir: BaseDirectory.Home });
+  await writeTextFile(`.butterflight/docs/${file}`, normalizedContent, { baseDir: BaseDirectory.Home });
+  const nextEntry: ManifestEntry = {
+    ...existing,
+    id: documentId,
+    title: cleanTitle,
+    file,
+    updatedAt: new Date().toISOString(),
+    contentFormatVersion: 2,
+  };
+  const nextEntries = existing
+    ? manifest.documents.map((entry) => entry.id === documentId ? nextEntry : entry)
+    : [...manifest.documents, nextEntry];
+  const nextManifest = { ...manifest, manifestVersion: currentManifestVersion, documents: nextEntries };
+  await writeTextFile(manifestPath, JSON.stringify(nextManifest, null, 2) + "\n", { baseDir: BaseDirectory.Home });
   return documentId;
 }

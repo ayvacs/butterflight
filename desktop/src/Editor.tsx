@@ -245,7 +245,7 @@ function BlankDocument({ document, onClose, onSaved }: { document: SavedDocument
                             <OnChangePlugin onChange={(state) => {
                                 updateWordCount(state);
                                 state.read(() => {
-                                    const nextContent = $getRoot().getTextContent();
+                                    const nextContent = $getRoot().getTextContent().replace(/\n\n/g, "\n");
                                     if (nextContent !== content) {
                                         setContent(nextContent);
                                         markEdited();
