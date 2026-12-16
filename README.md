@@ -12,12 +12,14 @@
         src="https://img.shields.io/github/languages/top/ayvacs/butterflight">
     <img
         alt="Shield showing build status"
-        src="https://img.shields.io/github/actions/workflow/status/ayvacs/butterflight/deploy.yml">
+        src="https://img.shields.io/github/actions/workflow/status/ayvacs/butterflight/gh-pages.yml">
     <br>
     <img
         alt="Shield showing repository license"
         src="https://img.shields.io/github/license/ayvacs/butterflight">
-    <a href="https://good-labs.github.io/greater-good-affirmation">
+    <a
+        target="_blank"
+        href="https://good-labs.github.io/greater-good-affirmation">
         <img
             alt="Greater good affirmation"
             src="https://good-labs.github.io/greater-good-affirmation/assets/images/badge.svg">
@@ -61,8 +63,8 @@ The manifest has a top-level `manifestVersion`. Older manifests without this fie
 
 All of the following must be installed and added to your system's `PATH`.
 
-* [Node.js](https://nodejs.org/en/download) (26.15.0)
-    * If you manage Node with `nvm`, run `nvm use` to switch to this version. It will guide you on how to install it if you don't have it installed yet.
+* [Node.js](https://nodejs.org/en/download) (version listed in `.nvmrc`)
+    * If you manage Node with `nvm`, run `nvm use` to switch to this version.
 * [Just](https://just.systems/man/en/packages.html) (latest)
 * [Rust](https://rust-lang.org/learn/get-started/) (latest stable)
     * If you manage Rust with `rustup`, run `rustup install stable` to update it.
