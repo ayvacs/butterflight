@@ -69,20 +69,21 @@ function AlignmentIcon({ align }: { align: "left" | "center" }) {
     );
 }
 
+function isHeadingTag(value: string): value is HeadingTagType {
+    return value === "h1" || value === "h2" || value === "h3" || value === "h4" || value === "h5" || value === "h6";
+}
+
 function Toolbar() {
     const [editor] = useLexicalComposerContext();
     const [activeFormats, setActiveFormats] = useState({ bold: false, italic: false, underline: false });
     const [alignment, setAlignment] = useState<ElementFormatType>("left");
-    const [heading, setHeading] = useState<HeadingTagType | null>(null);
+    const [heading, setHeading] = useState<HeadingTagType | "paragraph">("paragraph");
     const formatText = (format: TextFormatType) => editor.dispatchCommand(TOGGLE_TEXT_FORMAT_COMMAND, format);
     const formatElement = (format: ElementFormatType) => editor.dispatchCommand(FORMAT_ELEMENT_COMMAND, format);
-    const formatHeading = (tag: "h1" | "h2") => editor.update(() => {
+    const formatHeading = (tag: HeadingTagType | "paragraph") => editor.update(() => {
         const selection = $getSelection();
         if (!$isRangeSelection(selection)) return;
-        const anchorNode = selection.anchor.getNode();
-        const blockNode = $isElementNode(anchorNode) ? anchorNode : anchorNode.getParent();
-        const isActive = $isHeadingNode(blockNode) && blockNode.getTag() === tag;
-        $setBlocksType(selection, () => isActive ? $createParagraphNode() : $createHeadingNode(tag));
+        $setBlocksType(selection, () => tag === "paragraph" ? $createParagraphNode() : $createHeadingNode(tag));
     });
 
     useEffect(() => editor.registerUpdateListener(({ editorState }) => {
@@ -91,7 +92,7 @@ function Toolbar() {
             if (!$isRangeSelection(selection)) {
                 setActiveFormats({ bold: false, italic: false, underline: false });
                 setAlignment("left");
-                setHeading(null);
+                setHeading("paragraph");
                 return;
             }
 
@@ -105,7 +106,7 @@ function Toolbar() {
             const blockNode = $isElementNode(anchorNode) ? anchorNode : anchorNode.getParent();
             const format = $isElementNode(blockNode) ? blockNode.getFormatType() : "left";
             setAlignment(format || "left");
-            setHeading($isHeadingNode(blockNode) ? blockNode.getTag() : null);
+            setHeading($isHeadingNode(blockNode) ? blockNode.getTag() : "paragraph");
         });
     }), [editor]);
 
@@ -117,9 +118,24 @@ function Toolbar() {
                 <ToolbarButton label="Underline" pressed={activeFormats.underline} onClick={() => formatText("underline")}><u>U</u></ToolbarButton>
             </div>
             <span className="editor-toolbar-divider" aria-hidden="true" />
-            <div className="editor-toolbar-group" role="group" aria-label="Headings">
-                <ToolbarButton label="Heading 1" pressed={heading === "h1"} onClick={() => formatHeading("h1")}>H1</ToolbarButton>
-                <ToolbarButton label="Heading 2" pressed={heading === "h2"} onClick={() => formatHeading("h2")}>H2</ToolbarButton>
+            <div className="editor-toolbar-group" role="group" aria-label="Block style">
+                <select
+                    className="editor-heading-select"
+                    aria-label="Heading level"
+                    value={heading}
+                    onChange={(event) => {
+                        const value = event.currentTarget.value;
+                        if (value === "paragraph" || isHeadingTag(value)) formatHeading(value);
+                    }}
+                >
+                    <option value="paragraph">Paragraph</option>
+                    <option value="h1">Heading 1</option>
+                    <option value="h2">Heading 2</option>
+                    <option value="h3">Heading 3</option>
+                    <option value="h4">Heading 4</option>
+                    <option value="h5">Heading 5</option>
+                    <option value="h6">Heading 6</option>
+                </select>
             </div>
             <span className="editor-toolbar-divider" aria-hidden="true" />
             <div className="editor-toolbar-group" role="group" aria-label="Text alignment">

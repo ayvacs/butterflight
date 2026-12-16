@@ -180,6 +180,23 @@
   background: var(--color-accent-soft);
 }
 
+.editor-heading-select {
+  min-height: 34px;
+  padding: 0 28px 0 9px;
+  border: 1px solid #e7e4eb;
+  border-radius: 7px;
+  color: #65636f;
+  background-color: #fff;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.editor-heading-select:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
 .editor-toolbar-divider {
   width: 1px;
   height: 20px;
