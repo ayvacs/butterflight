@@ -175,7 +175,7 @@ function App() {
                 (document) =>
                     query === "" ||
                     document.title.toLocaleLowerCase().includes(query) ||
-                    document.excerpt.toLocaleLowerCase().includes(query),
+                    document.searchText.toLocaleLowerCase().includes(query),
             )
             .sort((first, second) =>
                 sortOrder === "recent"

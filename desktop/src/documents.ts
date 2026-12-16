@@ -12,6 +12,7 @@ type ContentFormatVersion = 1 | 2;
 export type SavedDocument = {
     id: string;
     title: string;
+    searchText: string;
     excerpt: string;
     updatedAt: string;
     updatedAtTimestamp: number;
@@ -217,6 +218,7 @@ export async function loadSavedDocuments(): Promise<SavedDocument[]> {
             return {
                 id: entry.id,
                 title: entry.title,
+                searchText: content,
                 excerpt: createExcerpt(content),
                 updatedAt: formatUpdatedAt(entry.updatedAt),
                 updatedAtTimestamp: Date.parse(entry.updatedAt),
@@ -246,6 +248,7 @@ export async function loadDocument(id: string): Promise<OpenDocument> {
         title: entry.title,
         file: entry.file,
         content,
+        searchText: content,
         excerpt: createExcerpt(content),
         updatedAt: formatUpdatedAt(entry.updatedAt),
         updatedAtTimestamp: Date.parse(entry.updatedAt),
