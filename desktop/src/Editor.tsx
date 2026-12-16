@@ -310,7 +310,7 @@ function Toolbar() {
                         )
                     }
                 >
-                    Bulleted list
+                    <span className="editor-list-glyph" aria-hidden="true">≡</span>
                 </ToolbarButton>
                 <ToolbarButton
                     label="Numbered list"
@@ -318,7 +318,7 @@ function Toolbar() {
                         editor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND, undefined)
                     }
                 >
-                    Numbered list
+                    <span className="editor-list-glyph" aria-hidden="true">1.</span>
                 </ToolbarButton>
             </div>
         </div>
@@ -424,8 +424,10 @@ export function Editor({
     const [saveError, setSaveError] = useState<string | null>(null);
     const [isDirty, setIsDirty] = useState(false);
     const [isSaved, setIsSaved] = useState(false);
+    const [showLeaveWarning, setShowLeaveWarning] = useState(false);
     const [wordCount, setWordCount] = useState(0);
     const editVersion = useRef(0);
+    const keepEditingButtonRef = useRef<HTMLButtonElement>(null);
     const saveStatus = getSaveStatus({
         loadError,
         saveError,
@@ -502,6 +504,60 @@ export function Editor({
         }
     };
 
+    const requestClose = () => {
+        if (isDirty) {
+            setShowLeaveWarning(true);
+            return;
+        }
+        onClose();
+    };
+
+    useEffect(() => {
+        const handleSaveShortcut = (event: globalThis.KeyboardEvent) => {
+            if (
+                (event.metaKey || event.ctrlKey) &&
+                event.key.toLocaleLowerCase() === "s"
+            ) {
+                event.preventDefault();
+                if (!isSaving && !isLoading && !(Boolean(document) && loadError)) {
+                    void save();
+                }
+            }
+        };
+
+        window.addEventListener("keydown", handleSaveShortcut);
+        return () => window.removeEventListener("keydown", handleSaveShortcut);
+    });
+
+    useEffect(() => {
+        if (!showLeaveWarning) {
+            return;
+        }
+
+        keepEditingButtonRef.current?.focus();
+        const handleDialogKeyDown = (event: globalThis.KeyboardEvent) => {
+            if (event.key === "Escape") {
+                setShowLeaveWarning(false);
+            }
+        };
+        window.addEventListener("keydown", handleDialogKeyDown);
+        return () => window.removeEventListener("keydown", handleDialogKeyDown);
+    }, [showLeaveWarning]);
+
+    useEffect(() => {
+        if (!isDirty) {
+            return;
+        }
+
+        const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+            event.preventDefault();
+            event.returnValue = "";
+        };
+
+        window.addEventListener("beforeunload", warnBeforeUnload);
+        return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+    }, [isDirty]);
+
     const config = {
         namespace: "ButterflightEditor",
         theme: editorTheme,
@@ -544,7 +600,7 @@ export function Editor({
                 <button
                     className="editor-back-button"
                     type="button"
-                    onClick={onClose}
+                    onClick={requestClose}
                     aria-label="Back to documents"
                 >
                     ← <span>Library</span>
@@ -569,6 +625,7 @@ export function Editor({
                     disabled={isSaving || isLoading || Boolean(document && loadError)}
                 >
                     {isSaving ? "Saving..." : "Save"}
+                    <kbd aria-hidden="true">⌘ S</kbd>
                 </button>
             </header>
 
@@ -632,6 +689,39 @@ export function Editor({
                     </main>
                 </LexicalComposer>
             )}
+            {showLeaveWarning ? (
+                <div className="leave-warning-backdrop">
+                    <section
+                        className="leave-warning-dialog"
+                        role="alertdialog"
+                        aria-modal="true"
+                        aria-labelledby="leave-warning-title"
+                        aria-describedby="leave-warning-description"
+                    >
+                        <h2 id="leave-warning-title">Leave without saving?</h2>
+                        <p id="leave-warning-description">
+                            Your changes haven’t been saved and will be lost if you leave now.
+                        </p>
+                        <div className="leave-warning-actions">
+                            <button
+                                ref={keepEditingButtonRef}
+                                className="secondary-button"
+                                type="button"
+                                onClick={() => setShowLeaveWarning(false)}
+                            >
+                                Keep editing
+                            </button>
+                            <button
+                                className="leave-warning-discard"
+                                type="button"
+                                onClick={onClose}
+                            >
+                                Discard changes
+                            </button>
+                        </div>
+                    </section>
+                </div>
+            ) : null}
         </div>
     );
 }

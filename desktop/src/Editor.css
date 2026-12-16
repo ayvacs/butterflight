@@ -1,15 +1,17 @@
 .editor-screen {
     width: 100%;
-    min-height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     background: var(--color-canvas);
     color: var(--color-ink);
 }
 
 .editor-header {
-    position: sticky;
-    z-index: 2;
-    top: 0;
     min-height: 66px;
+    flex: 0 0 auto;
     padding: 0 clamp(20px, 4vw, 56px);
     display: grid;
     grid-template-columns: 1fr auto auto auto;
@@ -84,6 +86,14 @@
     transition: background 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
 
+.editor-save-button kbd {
+    margin-left: 7px;
+    color: rgba(255, 255, 255, 0.72);
+    font-family: inherit;
+    font-size: 9px;
+    font-weight: 700;
+}
+
 .editor-save-button:hover:not(:disabled) {
     transform: translateY(-1px);
     background: var(--color-accent-hover);
@@ -100,13 +110,17 @@
 }
 
 .editor-workspace {
-    min-height: calc(100vh - 64px);
+    min-height: 0;
+    flex: 1 1 auto;
     padding: 42px 24px 80px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 .editor-document {
     width: min(100%, 820px);
-    min-height: calc(100vh - 150px);
+    min-height: calc(100dvh - 150px);
     margin: 0 auto;
     padding: clamp(30px, 6vw, 76px) clamp(24px, 8vw, 100px);
     border: 1px solid var(--color-border);
@@ -169,6 +183,13 @@
     transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
 }
 
+.editor-list-glyph {
+    min-width: 18px;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1;
+}
+
 .editor-tool-button:hover {
     color: var(--color-accent-hover);
     background: var(--color-accent-soft);
@@ -218,6 +239,7 @@
 
 .editor-content {
     min-height: 55vh;
+    overflow-wrap: anywhere;
     outline: 2px solid transparent;
     outline-offset: 4px;
     color: #3e3d46;
@@ -274,7 +296,8 @@
 
 .editor-code {
     display: block;
-    overflow-x: auto;
+    max-width: 100%;
+    overflow-wrap: anywhere;
     padding: 14px;
     border-radius: 8px;
     background: #f5f3f8;
@@ -337,6 +360,70 @@
     line-height: 1.5;
 }
 
+.leave-warning-backdrop {
+    position: fixed;
+    z-index: 5;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(36, 34, 43, 0.32);
+    backdrop-filter: blur(3px);
+}
+
+.leave-warning-dialog {
+    width: min(100%, 420px);
+    padding: 26px;
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+    background: var(--color-surface);
+    box-shadow: 0 20px 60px rgba(35, 31, 45, 0.2);
+}
+
+.leave-warning-dialog h2 {
+    margin: 0;
+    color: var(--color-heading);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 21px;
+    font-weight: 600;
+}
+
+.leave-warning-dialog p {
+    margin: 10px 0 0;
+    color: var(--color-muted);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.leave-warning-actions {
+    margin-top: 22px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.leave-warning-actions .secondary-button {
+    margin: 0;
+}
+
+.leave-warning-discard {
+    min-height: 36px;
+    padding: 0 13px;
+    border: 1px solid var(--color-danger-border);
+    border-radius: 8px;
+    color: #fff;
+    background: var(--color-danger);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 140ms ease, transform 140ms ease;
+}
+
+.leave-warning-discard:hover {
+    transform: translateY(-1px);
+    background: #874138;
+}
+
 @media (max-width: 560px) {
     .editor-header {
         min-height: 58px;
@@ -363,8 +450,12 @@
         padding: 0 12px;
     }
 
+    .editor-save-button kbd {
+        display: none;
+    }
+
     .editor-workspace {
-        min-height: calc(100vh - 58px);
+        min-height: 0;
         padding: 16px 10px 30px;
     }
 

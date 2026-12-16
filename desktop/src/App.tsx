@@ -154,6 +154,19 @@ function App() {
         };
     }, [refreshKey]);
 
+    useEffect(() => {
+        const handleShortcut = (event: globalThis.KeyboardEvent) => {
+            if ((event.metaKey || event.ctrlKey) && event.key.toLocaleLowerCase() === "n") {
+                event.preventDefault();
+                setActiveDocument(null);
+                setIsEditing(true);
+            }
+        };
+
+        window.addEventListener("keydown", handleShortcut);
+        return () => window.removeEventListener("keydown", handleShortcut);
+    }, []);
+
     const visibleDocuments = useMemo(() => {
         const query = searchQuery.trim().toLocaleLowerCase();
 
@@ -367,9 +380,11 @@ function App() {
                     className="new-document-button"
                     type="button"
                     onClick={startNewDocument}
+                    title="Create a new document (Ctrl/Cmd+N)"
                 >
                     <NewDocumentIcon />
                     <span>New document</span>
+                    <kbd className="new-document-shortcut" aria-hidden="true">⌘ N</kbd>
                 </button>
             </header>
 
