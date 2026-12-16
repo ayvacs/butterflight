@@ -4,9 +4,15 @@ import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { ListPlugin } from "@lexical/react/LexicalListPlugin";
+import { MarkdownShortcutPlugin } from "@lexical/react/LexicalMarkdownShortcutPlugin";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
-import { $getRoot, $getSelection, $isElementNode, $isRangeSelection, $isTextNode, $setTextFormat, COMMAND_PRIORITY_HIGH, createCommand, FORMAT_ELEMENT_COMMAND, KEY_DOWN_COMMAND, type ElementFormatType, type TextFormatType } from "lexical";
+import { $convertFromMarkdownString, $convertToMarkdownString, TRANSFORMERS } from "@lexical/markdown";
+import { CodeNode } from "@lexical/code-core";
+import { LinkNode } from "@lexical/link";
+import { $createHeadingNode, $isHeadingNode, HeadingNode, QuoteNode, type HeadingTagType } from "@lexical/rich-text";
+import { $setBlocksType } from "@lexical/selection";
+import { $createParagraphNode, $getRoot, $getSelection, $isElementNode, $isRangeSelection, $isTextNode, $setTextFormat, COMMAND_PRIORITY_HIGH, createCommand, FORMAT_ELEMENT_COMMAND, KEY_DOWN_COMMAND, type ElementFormatType, type TextFormatType } from "lexical";
 import { INSERT_ORDERED_LIST_COMMAND, INSERT_UNORDERED_LIST_COMMAND, ListNode, ListItemNode } from "@lexical/list";
 import { OnChangePlugin } from "@lexical/react/LexicalOnChangePlugin";
 import type { EditorState } from "lexical";
@@ -15,7 +21,15 @@ import "./Editor.css";
 
 const editorTheme = {
     paragraph: "editor-paragraph",
-    heading: { h1: "editor-heading-one", h2: "editor-heading-two" },
+    heading: {
+        h1: "editor-heading-one",
+        h2: "editor-heading-two",
+        h3: "editor-heading-three",
+        h4: "editor-heading-four",
+        h5: "editor-heading-five",
+        h6: "editor-heading-six",
+    },
+    code: "editor-code",
     list: { ol: "editor-list-ol", ul: "editor-list-ul", listitem: "editor-list-item" },
     text: {
         bold: "editor-text-bold",
@@ -23,6 +37,8 @@ const editorTheme = {
         underline: "editor-text-underline",
         strikethrough: "editor-text-strikethrough",
         underlineStrikethrough: "editor-text-underline-strikethrough",
+        code: "editor-text-code",
+        highlight: "editor-text-highlight",
     },
 };
 
@@ -57,8 +73,17 @@ function Toolbar() {
     const [editor] = useLexicalComposerContext();
     const [activeFormats, setActiveFormats] = useState({ bold: false, italic: false, underline: false });
     const [alignment, setAlignment] = useState<ElementFormatType>("left");
+    const [heading, setHeading] = useState<HeadingTagType | null>(null);
     const formatText = (format: TextFormatType) => editor.dispatchCommand(TOGGLE_TEXT_FORMAT_COMMAND, format);
     const formatElement = (format: ElementFormatType) => editor.dispatchCommand(FORMAT_ELEMENT_COMMAND, format);
+    const formatHeading = (tag: "h1" | "h2") => editor.update(() => {
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection)) return;
+        const anchorNode = selection.anchor.getNode();
+        const blockNode = $isElementNode(anchorNode) ? anchorNode : anchorNode.getParent();
+        const isActive = $isHeadingNode(blockNode) && blockNode.getTag() === tag;
+        $setBlocksType(selection, () => isActive ? $createParagraphNode() : $createHeadingNode(tag));
+    });
 
     useEffect(() => editor.registerUpdateListener(({ editorState }) => {
         editorState.read(() => {
@@ -66,6 +91,7 @@ function Toolbar() {
             if (!$isRangeSelection(selection)) {
                 setActiveFormats({ bold: false, italic: false, underline: false });
                 setAlignment("left");
+                setHeading(null);
                 return;
             }
 
@@ -79,6 +105,7 @@ function Toolbar() {
             const blockNode = $isElementNode(anchorNode) ? anchorNode : anchorNode.getParent();
             const format = $isElementNode(blockNode) ? blockNode.getFormatType() : "left";
             setAlignment(format || "left");
+            setHeading($isHeadingNode(blockNode) ? blockNode.getTag() : null);
         });
     }), [editor]);
 
@@ -88,6 +115,11 @@ function Toolbar() {
                 <ToolbarButton label="Bold" pressed={activeFormats.bold} onClick={() => formatText("bold")}><strong>B</strong></ToolbarButton>
                 <ToolbarButton label="Italic" pressed={activeFormats.italic} onClick={() => formatText("italic")}><em>I</em></ToolbarButton>
                 <ToolbarButton label="Underline" pressed={activeFormats.underline} onClick={() => formatText("underline")}><u>U</u></ToolbarButton>
+            </div>
+            <span className="editor-toolbar-divider" aria-hidden="true" />
+            <div className="editor-toolbar-group" role="group" aria-label="Headings">
+                <ToolbarButton label="Heading 1" pressed={heading === "h1"} onClick={() => formatHeading("h1")}>H1</ToolbarButton>
+                <ToolbarButton label="Heading 2" pressed={heading === "h2"} onClick={() => formatHeading("h2")}>H2</ToolbarButton>
             </div>
             <span className="editor-toolbar-divider" aria-hidden="true" />
             <div className="editor-toolbar-group" role="group" aria-label="Text alignment">
@@ -197,10 +229,10 @@ function BlankDocument({ document, onClose, onSaved }: { document: SavedDocument
     const config = {
         namespace: "ButterflightEditor",
         theme: editorTheme,
-        nodes: [ListNode, ListItemNode],
-        editorState: initialContent ? JSON.stringify({
-            root: { children: initialContent.split(/\n/).map((line) => ({ children: line ? [{ detail: 0, format: 0, mode: "normal", style: "", text: line, type: "text", version: 1 }] : [], direction: null, format: "", indent: 0, type: "paragraph", version: 1 })), direction: null, format: "", indent: 0, type: "root", version: 1 },
-        }) : undefined,
+        nodes: [HeadingNode, QuoteNode, LinkNode, CodeNode, ListNode, ListItemNode],
+        editorState: initialContent ? () => {
+            $convertFromMarkdownString(initialContent, TRANSFORMERS, undefined, { shouldPreserveNewLines: true });
+        } : undefined,
         onError(error: Error) { throw error; },
     };
     const updateWordCount = (state: EditorState) => {
@@ -242,10 +274,11 @@ function BlankDocument({ document, onClose, onSaved }: { document: SavedDocument
                             <HistoryPlugin />
                             <ListPlugin />
                             <FormattingShortcutsPlugin />
+                            <MarkdownShortcutPlugin transformers={TRANSFORMERS} />
                             <OnChangePlugin onChange={(state) => {
                                 updateWordCount(state);
                                 state.read(() => {
-                                    const nextContent = $getRoot().getTextContent().replace(/\n\n/g, "\n");
+                                    const nextContent = $convertToMarkdownString(TRANSFORMERS, undefined, { shouldPreserveNewLines: true });
                                     if (nextContent !== content) {
                                         setContent(nextContent);
                                         markEdited();

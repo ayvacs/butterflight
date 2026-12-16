@@ -234,6 +234,18 @@
   font: 600 22px Georgia, serif;
 }
 
+.editor-heading-three {
+  margin: 16px 0 8px;
+  font: 600 19px Georgia, serif;
+}
+
+.editor-heading-four,
+.editor-heading-five,
+.editor-heading-six {
+  margin: 14px 0 6px;
+  font: 600 17px Georgia, serif;
+}
+
 .editor-list-ol,
 .editor-list-ul {
   padding-left: 28px;
@@ -241,6 +253,16 @@
 
 .editor-list-item {
   padding-left: 3px;
+}
+
+.editor-code {
+  display: block;
+  overflow-x: auto;
+  padding: 14px;
+  border-radius: 8px;
+  background: #f5f3f8;
+  font: 14px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
 }
 
 .editor-text-bold {
@@ -263,6 +285,17 @@
 .editor-text-underline-strikethrough {
   text-decoration-line: underline line-through;
   text-underline-offset: 0.14em;
+}
+
+.editor-text-code {
+  padding: 0.08em 0.3em;
+  border-radius: 4px;
+  background: #f1eff4;
+  font: 0.88em ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.editor-text-highlight {
+  background: #fff0a8;
 }
 
 .editor-loading {
