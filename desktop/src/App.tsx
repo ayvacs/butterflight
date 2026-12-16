@@ -8,6 +8,7 @@ import { loadSavedDocuments, type SavedDocument } from "./documents";
 import { Editor } from "./Editor";
 import "./App.css";
 
+// Render the plus icon used by the new-document action.
 function NewDocumentIcon() {
     return (
         <svg
@@ -21,6 +22,7 @@ function NewDocumentIcon() {
     );
 }
 
+// Render the page icon reused across library cards and empty states.
 function DocumentIcon() {
     return (
         <svg
@@ -46,6 +48,7 @@ function DocumentIcon() {
     );
 }
 
+// Render the magnifying-glass icon shown in the library search field.
 function SearchIcon() {
     return (
         <svg
@@ -71,6 +74,7 @@ function SearchIcon() {
     );
 }
 
+// Render one selectable document preview in the library grid.
 function DocumentCard({
     document,
     onOpen,
@@ -78,6 +82,7 @@ function DocumentCard({
     document: SavedDocument;
     onOpen: (document: SavedDocument) => void;
 }) {
+    // Open the card when it is activated from the keyboard.
     const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
         if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
@@ -115,6 +120,7 @@ function DocumentCard({
     );
 }
 
+// Coordinate library loading, search, sorting, and editor navigation.
 function App() {
     const [documents, setDocuments] = useState<SavedDocument[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -125,6 +131,7 @@ function App() {
     const [searchQuery, setSearchQuery] = useState("");
     const [sortOrder, setSortOrder] = useState<"recent" | "title">("recent");
 
+    // Reload the library after saving; ignore a late response if this effect was replaced.
     useEffect(() => {
         let cancelled = false;
 
@@ -154,7 +161,9 @@ function App() {
         };
     }, [refreshKey]);
 
+    // Keep the new-document shortcut available while the library is open.
     useEffect(() => {
+        // Start a blank document when the user presses the new-document shortcut.
         const handleShortcut = (event: globalThis.KeyboardEvent) => {
             if ((event.metaKey || event.ctrlKey) && event.key.toLocaleLowerCase() === "n") {
                 event.preventDefault();
@@ -167,6 +176,7 @@ function App() {
         return () => window.removeEventListener("keydown", handleShortcut);
     }, []);
 
+    // Search both titles and full text, then apply the selected ordering.
     const visibleDocuments = useMemo(() => {
         const query = searchQuery.trim().toLocaleLowerCase();
 
@@ -201,27 +211,32 @@ function App() {
               visibleDocuments.length === 1 ? "document" : "documents"
           }`;
 
+    // Open a blank editor for a new document.
     const startNewDocument = () => {
         setActiveDocument(null);
         setIsEditing(true);
     };
 
+    // Set the selected library item as the editor's active document.
     const openDocument = (document: SavedDocument) => {
         setActiveDocument(document);
         setIsEditing(true);
     };
 
+    // Return to the library and clear the selected document.
     const closeEditor = () => {
         setIsEditing(false);
         setActiveDocument(null);
     };
 
+    // Retry library loading after clearing any previous error.
     const refreshDocuments = () => {
         setLoadError(null);
         setIsLoading(true);
         setRefreshKey((key) => key + 1);
     };
 
+    // Choose the loading, error, empty, or populated library view.
     const renderLibraryContent = () => {
         if (isLoading) {
             return (

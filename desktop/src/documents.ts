@@ -42,16 +42,20 @@ const documentColors: DocumentColor[] = ["lavender", "peach", "sage", "blue"];
 const manifestPath = ".butterflight/manifest.json";
 const currentManifestVersion = 1;
 
+// Manifest extensions are allowed, so only require a plain object here.
+// Check whether parsed JSON is a non-array object.
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+// Validate one manifest document and apply defaults for older entries.
 function parseManifestEntry(value: unknown, index: number): ManifestEntry {
     if (!isRecord(value)) {
         throw new Error(`Document ${index + 1} in manifest.json must be an object.`);
     }
 
     const { id, title, file, updatedAt } = value;
+    // Older libraries omit this field and use the original content format.
     const contentFormatVersion = Object.prototype.hasOwnProperty.call(
         value,
         "contentFormatVersion",
@@ -97,6 +101,7 @@ function parseManifestEntry(value: unknown, index: number): ManifestEntry {
     };
 }
 
+// Validate a library manifest while retaining supported extension fields.
 export function parseManifest(value: unknown): Manifest {
     if (!isRecord(value)) {
         throw new Error("manifest.json must contain a JSON object.");
@@ -115,6 +120,7 @@ export function parseManifest(value: unknown): Manifest {
     ) {
         throw new Error('manifest.json "manifestVersion" must be a non-negative integer.');
     }
+    // Never rewrite a library whose schema this app does not understand.
     if (manifestVersion > currentManifestVersion) {
         throw new Error(
             `This library uses manifest version ${manifestVersion}, but this version of Butterflight supports up to version ${currentManifestVersion}. Update Butterflight to open or save these documents.`,
@@ -143,6 +149,7 @@ export function parseManifest(value: unknown): Manifest {
     };
 }
 
+// Build a short plain-text preview from Markdown content.
 function createExcerpt(content: string): string {
     const text = content
         .replace(/^#{1,6}\s+/gm, "")
@@ -159,21 +166,25 @@ function createExcerpt(content: string): string {
     return text.length > 180 ? `${text.slice(0, 177).trimEnd()}...` : text;
 }
 
+// Count whitespace-separated words in document text.
 function countWords(content: string): number {
     const text = content.trim();
     return text === "" ? 0 : text.split(/\s+/).length;
 }
 
+// Normalize line endings and apply the document's stored text format rules.
 function normalizeContent(
     content: string,
     formatVersion: ContentFormatVersion,
 ): string {
     const normalizedLineEndings = content.replace(/\r\n?/g, "\n");
+    // Version 1 collapsed blank lines; version 2 preserves them as written.
     return formatVersion === 1
         ? normalizedLineEndings.replace(/\n\n/g, "\n")
         : normalizedLineEndings;
 }
 
+// Turn a manifest timestamp into the date label shown in the library.
 function formatUpdatedAt(updatedAt: string): string {
     const date = new Date(updatedAt);
     return `Edited ${date.toLocaleDateString(undefined, {
@@ -183,6 +194,7 @@ function formatUpdatedAt(updatedAt: string): string {
     })}`;
 }
 
+// Read and parse the library manifest, or return an empty library if absent.
 async function readManifest(): Promise<Manifest> {
     const hasManifest = await exists(manifestPath, {
         baseDir: BaseDirectory.Home,
@@ -205,8 +217,10 @@ async function readManifest(): Promise<Manifest> {
     return parseManifest(manifest);
 }
 
+// Load document text and the metadata needed to display and search the library.
 export async function loadSavedDocuments(): Promise<SavedDocument[]> {
     const { documents: entries } = await readManifest();
+    // Read document files together so library metadata is ready in one pass.
     return Promise.all(
         entries.map(async (entry, index) => {
             const rawContent = await readTextFile(
@@ -229,6 +243,7 @@ export async function loadSavedDocuments(): Promise<SavedDocument[]> {
     );
 }
 
+// Find and load one document by its stable library ID.
 export async function loadDocument(id: string): Promise<OpenDocument> {
     const { documents: entries } = await readManifest();
     const index = entries.findIndex((entry) => entry.id === id);
@@ -257,6 +272,7 @@ export async function loadDocument(id: string): Promise<OpenDocument> {
     };
 }
 
+// Convert a title into a filesystem-friendly document ID prefix.
 function slugify(title: string): string {
     return (
         title
@@ -267,6 +283,7 @@ function slugify(title: string): string {
     );
 }
 
+// Save document text and update its entry in the library manifest.
 export async function saveDocument(
     id: string | null,
     title: string,
@@ -289,6 +306,7 @@ export async function saveDocument(
         { baseDir: BaseDirectory.Home },
     );
 
+    // Write the document first, then update the manifest that points to it.
     const nextEntry: ManifestEntry = {
         ...existing,
         id: documentId,

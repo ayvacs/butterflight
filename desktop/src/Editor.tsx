@@ -96,6 +96,7 @@ const textFormatByShortcut: Record<string, TextFormatType> = {
     u: "underline",
 };
 
+// Render a reusable accessible button for an editor tool.
 function ToolbarButton({
     label,
     onClick,
@@ -122,6 +123,7 @@ function ToolbarButton({
     );
 }
 
+// Draw the alignment glyph for the selected paragraph alignment.
 function AlignmentIcon({ align }: { align: "left" | "center" }) {
     const lastLine = align === "center" ? "M4 12.5h8" : "M2 12.5h8";
 
@@ -142,6 +144,7 @@ function AlignmentIcon({ align }: { align: "left" | "center" }) {
     );
 }
 
+// Narrow a select value to the heading tags supported by Lexical.
 function isHeadingTag(value: string): value is HeadingTagType {
     return (
         value === "h1" ||
@@ -153,6 +156,7 @@ function isHeadingTag(value: string): value is HeadingTagType {
     );
 }
 
+// Show formatting controls and keep them in sync with the current selection.
 function Toolbar() {
     const [editor] = useLexicalComposerContext();
     const [activeFormats, setActiveFormats] = useState<TextFormats>({
@@ -165,14 +169,17 @@ function Toolbar() {
         "paragraph",
     );
 
+    // Apply or remove an inline text style.
     const formatText = (format: TextFormatType) => {
         editor.dispatchCommand(TOGGLE_TEXT_FORMAT_COMMAND, format);
     };
 
+    // Set alignment on the selected block.
     const formatElement = (format: ElementFormatType) => {
         editor.dispatchCommand(FORMAT_ELEMENT_COMMAND, format);
     };
 
+    // Change the selected block between a paragraph and heading level.
     const formatHeading = (tag: HeadingTagType | "paragraph") => {
         editor.update(() => {
             const selection = $getSelection();
@@ -325,10 +332,12 @@ function Toolbar() {
     );
 }
 
+// Register toolbar formatting commands and their keyboard shortcuts.
 function FormattingShortcutsPlugin() {
     const [editor] = useLexicalComposerContext();
 
     useEffect(() => {
+        // Treat a mixed-format selection as needing the format enabled throughout.
         const unregisterFormat = editor.registerCommand(
             TOGGLE_TEXT_FORMAT_COMMAND,
             (format) => {
@@ -377,6 +386,7 @@ function FormattingShortcutsPlugin() {
     return null;
 }
 
+// Choose the status message and style shown beside the word count.
 function getSaveStatus({
     loadError,
     saveError,
@@ -409,6 +419,7 @@ function getSaveStatus({
     return { className: "editor-save-status", message: "" };
 }
 
+// Load, edit, and save one document while guarding against lost changes.
 export function Editor({
     document = null,
     onClose,
@@ -436,6 +447,7 @@ export function Editor({
         isDirty,
     });
 
+    // Fetch the latest file contents when opening a library card.
     useEffect(() => {
         if (!document) {
             return;
@@ -470,13 +482,16 @@ export function Editor({
         };
     }, [document]);
 
+    // Track edits so the app can show save state and warn before leaving.
     const markEdited = () => {
         editVersion.current += 1;
         setIsDirty(true);
         setIsSaved(false);
     };
 
+    // Persist the current title and Markdown, then update save feedback.
     const save = async () => {
+        // Only mark the document clean if no newer edits happened during this save.
         const versionAtSave = editVersion.current;
         setIsSaving(true);
         setSaveError(null);
@@ -504,6 +519,7 @@ export function Editor({
         }
     };
 
+    // Ask before leaving when unsaved edits would be discarded.
     const requestClose = () => {
         if (isDirty) {
             setShowLeaveWarning(true);
@@ -512,7 +528,9 @@ export function Editor({
         onClose();
     };
 
+    // Save from anywhere in the editor with the platform's usual shortcut.
     useEffect(() => {
+        // Ignore the shortcut while the document cannot safely be saved.
         const handleSaveShortcut = (event: globalThis.KeyboardEvent) => {
             if (
                 (event.metaKey || event.ctrlKey) &&
@@ -529,12 +547,14 @@ export function Editor({
         return () => window.removeEventListener("keydown", handleSaveShortcut);
     });
 
+    // Keep the user in control when closing with unsaved changes.
     useEffect(() => {
         if (!showLeaveWarning) {
             return;
         }
 
         keepEditingButtonRef.current?.focus();
+        // Escape dismisses the warning and returns focus to editing.
         const handleDialogKeyDown = (event: globalThis.KeyboardEvent) => {
             if (event.key === "Escape") {
                 setShowLeaveWarning(false);
@@ -549,6 +569,7 @@ export function Editor({
             return;
         }
 
+        // Ask the browser to confirm if the window closes with unsaved edits.
         const warnBeforeUnload = (event: BeforeUnloadEvent) => {
             event.preventDefault();
             event.returnValue = "";
@@ -558,6 +579,7 @@ export function Editor({
         return () => window.removeEventListener("beforeunload", warnBeforeUnload);
     }, [isDirty]);
 
+    // Lexical stores rich text in memory; Markdown is the on-disk format.
     const config = {
         namespace: "ButterflightEditor",
         theme: editorTheme,
@@ -577,6 +599,7 @@ export function Editor({
         },
     };
 
+    // Update the word count and serialize Lexical changes back to Markdown.
     const handleEditorChange = (state: EditorState) => {
         state.read(() => {
             const text = $getRoot().getTextContent().trim();
