@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-    /* config options here */
+    agentRules: false,
     output: "export",
     images: {
         unoptimized: true,
@@ -14,6 +14,9 @@ const nextConfig: NextConfig = {
                 as: "*.css",
             },
         },
+    },
+    experimental: {
+        agentUpgrade: false,
     },
 };
 
