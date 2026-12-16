@@ -1,23 +1,64 @@
-import { useEffect, useRef, useState } from "react";
-import { LexicalComposer } from "@lexical/react/LexicalComposer";
-import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CodeNode } from "@lexical/code-core";
+import { LinkNode } from "@lexical/link";
+import {
+    $convertFromMarkdownString,
+    $convertToMarkdownString,
+    TRANSFORMERS,
+} from "@lexical/markdown";
+import {
+    INSERT_ORDERED_LIST_COMMAND,
+    INSERT_UNORDERED_LIST_COMMAND,
+    ListItemNode,
+    ListNode,
+} from "@lexical/list";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
+import { LexicalComposer } from "@lexical/react/LexicalComposer";
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { ListPlugin } from "@lexical/react/LexicalListPlugin";
 import { MarkdownShortcutPlugin } from "@lexical/react/LexicalMarkdownShortcutPlugin";
-import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
-import { $convertFromMarkdownString, $convertToMarkdownString, TRANSFORMERS } from "@lexical/markdown";
-import { CodeNode } from "@lexical/code-core";
-import { LinkNode } from "@lexical/link";
-import { $createHeadingNode, $isHeadingNode, HeadingNode, QuoteNode, type HeadingTagType } from "@lexical/rich-text";
-import { $setBlocksType } from "@lexical/selection";
-import { $createParagraphNode, $getRoot, $getSelection, $isElementNode, $isRangeSelection, $isTextNode, $setTextFormat, COMMAND_PRIORITY_HIGH, createCommand, FORMAT_ELEMENT_COMMAND, KEY_DOWN_COMMAND, type ElementFormatType, type TextFormatType } from "lexical";
-import { INSERT_ORDERED_LIST_COMMAND, INSERT_UNORDERED_LIST_COMMAND, ListNode, ListItemNode } from "@lexical/list";
 import { OnChangePlugin } from "@lexical/react/LexicalOnChangePlugin";
-import type { EditorState } from "lexical";
+import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
+import {
+    $createHeadingNode,
+    $isHeadingNode,
+    HeadingNode,
+    QuoteNode,
+    type HeadingTagType,
+} from "@lexical/rich-text";
+import { $setBlocksType } from "@lexical/selection";
+import {
+    $createParagraphNode,
+    $getRoot,
+    $getSelection,
+    $isElementNode,
+    $isRangeSelection,
+    $isTextNode,
+    $setTextFormat,
+    COMMAND_PRIORITY_HIGH,
+    createCommand,
+    FORMAT_ELEMENT_COMMAND,
+    KEY_DOWN_COMMAND,
+    type EditorState,
+    type ElementFormatType,
+    type TextFormatType,
+} from "lexical";
 import { loadDocument, saveDocument, type SavedDocument } from "./documents";
 import "./Editor.css";
+
+type TextFormats = {
+    bold: boolean;
+    italic: boolean;
+    underline: boolean;
+};
+
+type EditorProps = {
+    document?: SavedDocument | null;
+    onClose: () => void;
+    onSaved: () => void;
+};
 
 const editorTheme = {
     paragraph: "editor-paragraph",
@@ -30,7 +71,11 @@ const editorTheme = {
         h6: "editor-heading-six",
     },
     code: "editor-code",
-    list: { ol: "editor-list-ol", ul: "editor-list-ul", listitem: "editor-list-item" },
+    list: {
+        ol: "editor-list-ol",
+        ul: "editor-list-ul",
+        listitem: "editor-list-item",
+    },
     text: {
         bold: "editor-text-bold",
         italic: "editor-text-italic",
@@ -42,9 +87,26 @@ const editorTheme = {
     },
 };
 
-const TOGGLE_TEXT_FORMAT_COMMAND = createCommand<TextFormatType>("TOGGLE_TEXT_FORMAT_COMMAND");
+const TOGGLE_TEXT_FORMAT_COMMAND =
+    createCommand<TextFormatType>("TOGGLE_TEXT_FORMAT_COMMAND");
 
-function ToolbarButton({ label, onClick, children, pressed }: { label: string; onClick: () => void; children: React.ReactNode; pressed?: boolean }) {
+const textFormatByShortcut: Record<string, TextFormatType> = {
+    b: "bold",
+    i: "italic",
+    u: "underline",
+};
+
+function ToolbarButton({
+    label,
+    onClick,
+    children,
+    pressed,
+}: {
+    label: string;
+    onClick: () => void;
+    children: ReactNode;
+    pressed?: boolean;
+}) {
     return (
         <button
             type="button"
@@ -62,70 +124,149 @@ function ToolbarButton({ label, onClick, children, pressed }: { label: string; o
 
 function AlignmentIcon({ align }: { align: "left" | "center" }) {
     const lastLine = align === "center" ? "M4 12.5h8" : "M2 12.5h8";
+
     return (
-        <svg className="editor-align-glyph" aria-hidden="true" viewBox="0 0 16 16" fill="none">
-            <path d={`M2 3.5h12M2 8h12${lastLine}`} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        <svg
+            className="editor-align-glyph"
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            fill="none"
+        >
+            <path
+                d={`M2 3.5h12M2 8h12${lastLine}`}
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+            />
         </svg>
     );
 }
 
 function isHeadingTag(value: string): value is HeadingTagType {
-    return value === "h1" || value === "h2" || value === "h3" || value === "h4" || value === "h5" || value === "h6";
+    return (
+        value === "h1" ||
+        value === "h2" ||
+        value === "h3" ||
+        value === "h4" ||
+        value === "h5" ||
+        value === "h6"
+    );
 }
 
 function Toolbar() {
     const [editor] = useLexicalComposerContext();
-    const [activeFormats, setActiveFormats] = useState({ bold: false, italic: false, underline: false });
-    const [alignment, setAlignment] = useState<ElementFormatType>("left");
-    const [heading, setHeading] = useState<HeadingTagType | "paragraph">("paragraph");
-    const formatText = (format: TextFormatType) => editor.dispatchCommand(TOGGLE_TEXT_FORMAT_COMMAND, format);
-    const formatElement = (format: ElementFormatType) => editor.dispatchCommand(FORMAT_ELEMENT_COMMAND, format);
-    const formatHeading = (tag: HeadingTagType | "paragraph") => editor.update(() => {
-        const selection = $getSelection();
-        if (!$isRangeSelection(selection)) return;
-        $setBlocksType(selection, () => tag === "paragraph" ? $createParagraphNode() : $createHeadingNode(tag));
+    const [activeFormats, setActiveFormats] = useState<TextFormats>({
+        bold: false,
+        italic: false,
+        underline: false,
     });
+    const [alignment, setAlignment] = useState<ElementFormatType>("left");
+    const [heading, setHeading] = useState<HeadingTagType | "paragraph">(
+        "paragraph",
+    );
 
-    useEffect(() => editor.registerUpdateListener(({ editorState }) => {
-        editorState.read(() => {
+    const formatText = (format: TextFormatType) => {
+        editor.dispatchCommand(TOGGLE_TEXT_FORMAT_COMMAND, format);
+    };
+
+    const formatElement = (format: ElementFormatType) => {
+        editor.dispatchCommand(FORMAT_ELEMENT_COMMAND, format);
+    };
+
+    const formatHeading = (tag: HeadingTagType | "paragraph") => {
+        editor.update(() => {
             const selection = $getSelection();
             if (!$isRangeSelection(selection)) {
-                setActiveFormats({ bold: false, italic: false, underline: false });
-                setAlignment("left");
-                setHeading("paragraph");
                 return;
             }
 
-            setActiveFormats({
-                bold: selection.hasFormat("bold"),
-                italic: selection.hasFormat("italic"),
-                underline: selection.hasFormat("underline"),
-            });
-
-            const anchorNode = selection.anchor.getNode();
-            const blockNode = $isElementNode(anchorNode) ? anchorNode : anchorNode.getParent();
-            const format = $isElementNode(blockNode) ? blockNode.getFormatType() : "left";
-            setAlignment(format || "left");
-            setHeading($isHeadingNode(blockNode) ? blockNode.getTag() : "paragraph");
+            $setBlocksType(selection, () =>
+                tag === "paragraph" ? $createParagraphNode() : $createHeadingNode(tag),
+            );
         });
-    }), [editor]);
+    };
+
+    useEffect(
+        () =>
+            editor.registerUpdateListener(({ editorState }) => {
+                editorState.read(() => {
+                    const selection = $getSelection();
+                    if (!$isRangeSelection(selection)) {
+                        setActiveFormats({
+                            bold: false,
+                            italic: false,
+                            underline: false,
+                        });
+                        setAlignment("left");
+                        setHeading("paragraph");
+                        return;
+                    }
+
+                    setActiveFormats({
+                        bold: selection.hasFormat("bold"),
+                        italic: selection.hasFormat("italic"),
+                        underline: selection.hasFormat("underline"),
+                    });
+
+                    const anchorNode = selection.anchor.getNode();
+                    const blockNode = $isElementNode(anchorNode)
+                        ? anchorNode
+                        : anchorNode.getParent();
+                    const format = $isElementNode(blockNode)
+                        ? blockNode.getFormatType()
+                        : "left";
+
+                    setAlignment(format || "left");
+                    setHeading(
+                        $isHeadingNode(blockNode)
+                            ? blockNode.getTag()
+                            : "paragraph",
+                    );
+                });
+            }),
+        [editor],
+    );
 
     return (
         <div className="editor-toolbar" role="toolbar" aria-label="Text formatting">
             <div className="editor-toolbar-group" role="group" aria-label="Text style">
-                <ToolbarButton label="Bold" pressed={activeFormats.bold} onClick={() => formatText("bold")}><strong>B</strong></ToolbarButton>
-                <ToolbarButton label="Italic" pressed={activeFormats.italic} onClick={() => formatText("italic")}><em>I</em></ToolbarButton>
-                <ToolbarButton label="Underline" pressed={activeFormats.underline} onClick={() => formatText("underline")}><u>U</u></ToolbarButton>
+                <ToolbarButton
+                    label="Bold"
+                    pressed={activeFormats.bold}
+                    onClick={() => formatText("bold")}
+                >
+                    <strong>B</strong>
+                </ToolbarButton>
+                <ToolbarButton
+                    label="Italic"
+                    pressed={activeFormats.italic}
+                    onClick={() => formatText("italic")}
+                >
+                    <em>I</em>
+                </ToolbarButton>
+                <ToolbarButton
+                    label="Underline"
+                    pressed={activeFormats.underline}
+                    onClick={() => formatText("underline")}
+                >
+                    <u>U</u>
+                </ToolbarButton>
             </div>
             <span className="editor-toolbar-divider" aria-hidden="true" />
-            <div className="editor-toolbar-group" role="group" aria-label="Block style">
+            <div
+                className="editor-toolbar-group"
+                role="group"
+                aria-label="Block style"
+            >
                 <select
                     className="editor-heading-select"
                     aria-label="Heading level"
                     value={heading}
                     onChange={(event) => {
                         const value = event.currentTarget.value;
-                        if (value === "paragraph" || isHeadingTag(value)) formatHeading(value);
+                        if (value === "paragraph" || isHeadingTag(value)) {
+                            formatHeading(value);
+                        }
                     }}
                 >
                     <option value="paragraph">Paragraph</option>
@@ -138,14 +279,47 @@ function Toolbar() {
                 </select>
             </div>
             <span className="editor-toolbar-divider" aria-hidden="true" />
-            <div className="editor-toolbar-group" role="group" aria-label="Text alignment">
-                <ToolbarButton label="Align left" pressed={alignment === "left"} onClick={() => formatElement("left")}><AlignmentIcon align="left" /></ToolbarButton>
-                <ToolbarButton label="Align center" pressed={alignment === "center"} onClick={() => formatElement("center")}><AlignmentIcon align="center" /></ToolbarButton>
+            <div
+                className="editor-toolbar-group"
+                role="group"
+                aria-label="Text alignment"
+            >
+                <ToolbarButton
+                    label="Align left"
+                    pressed={alignment === "left"}
+                    onClick={() => formatElement("left")}
+                >
+                    <AlignmentIcon align="left" />
+                </ToolbarButton>
+                <ToolbarButton
+                    label="Align center"
+                    pressed={alignment === "center"}
+                    onClick={() => formatElement("center")}
+                >
+                    <AlignmentIcon align="center" />
+                </ToolbarButton>
             </div>
             <span className="editor-toolbar-divider" aria-hidden="true" />
             <div className="editor-toolbar-group" role="group" aria-label="Lists">
-                <ToolbarButton label="Bulleted list" onClick={() => editor.dispatchCommand(INSERT_UNORDERED_LIST_COMMAND, undefined)}>Bulleted list</ToolbarButton>
-                <ToolbarButton label="Numbered list" onClick={() => editor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND, undefined)}>Numbered list</ToolbarButton>
+                <ToolbarButton
+                    label="Bulleted list"
+                    onClick={() =>
+                        editor.dispatchCommand(
+                            INSERT_UNORDERED_LIST_COMMAND,
+                            undefined,
+                        )
+                    }
+                >
+                    Bulleted list
+                </ToolbarButton>
+                <ToolbarButton
+                    label="Numbered list"
+                    onClick={() =>
+                        editor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND, undefined)
+                    }
+                >
+                    Numbered list
+                </ToolbarButton>
             </div>
         </div>
     );
@@ -159,34 +333,41 @@ function FormattingShortcutsPlugin() {
             TOGGLE_TEXT_FORMAT_COMMAND,
             (format) => {
                 const selection = $getSelection();
-                if (!$isRangeSelection(selection)) return false;
+                if (!$isRangeSelection(selection)) {
+                    return false;
+                }
 
                 const selectedTextNodes = selection.getNodes().filter($isTextNode);
                 const alreadyApplied = selection.isCollapsed()
                     ? selection.hasFormat(format)
-                    : selectedTextNodes.length > 0 && selectedTextNodes.every((node) => node.hasFormat(format));
+                    : selectedTextNodes.length > 0 &&
+                      selectedTextNodes.every((node) => node.hasFormat(format));
+
                 $setTextFormat(selection, { [format]: !alreadyApplied });
                 return true;
             },
             COMMAND_PRIORITY_HIGH,
         );
+
         const unregisterShortcut = editor.registerCommand(
             KEY_DOWN_COMMAND,
             (event) => {
-                if (!(event.metaKey || event.ctrlKey) || event.altKey) return false;
-                const formatByKey: Record<string, TextFormatType> = {
-                    b: "bold",
-                    i: "italic",
-                    u: "underline",
-                };
-                const format = formatByKey[event.key.toLowerCase()];
-                if (!format) return false;
+                if (!(event.metaKey || event.ctrlKey) || event.altKey) {
+                    return false;
+                }
+
+                const format = textFormatByShortcut[event.key.toLowerCase()];
+                if (!format) {
+                    return false;
+                }
+
                 event.preventDefault();
                 editor.dispatchCommand(TOGGLE_TEXT_FORMAT_COMMAND, format);
                 return true;
             },
             COMMAND_PRIORITY_HIGH,
         );
+
         return () => {
             unregisterFormat();
             unregisterShortcut();
@@ -196,7 +377,43 @@ function FormattingShortcutsPlugin() {
     return null;
 }
 
-function BlankDocument({ document, onClose, onSaved }: { document: SavedDocument | null; onClose: () => void; onSaved: () => void }) {
+function getSaveStatus({
+    loadError,
+    saveError,
+    isSaving,
+    isSaved,
+    isDirty,
+}: {
+    loadError: string | null;
+    saveError: string | null;
+    isSaving: boolean;
+    isSaved: boolean;
+    isDirty: boolean;
+}) {
+    if (loadError) {
+        return { className: "editor-save-status is-error", message: "Unable to open" };
+    }
+    if (saveError) {
+        return { className: "editor-save-status is-error", message: "Save failed" };
+    }
+    if (isSaving) {
+        return { className: "editor-save-status", message: "Saving..." };
+    }
+    if (isSaved) {
+        return { className: "editor-save-status is-saved", message: "Saved" };
+    }
+    if (isDirty) {
+        return { className: "editor-save-status", message: "Unsaved changes" };
+    }
+
+    return { className: "editor-save-status", message: "" };
+}
+
+export function Editor({
+    document = null,
+    onClose,
+    onSaved,
+}: EditorProps) {
     const [title, setTitle] = useState(document?.title ?? "");
     const [initialContent, setInitialContent] = useState("");
     const [documentId, setDocumentId] = useState(document?.id ?? null);
@@ -207,108 +424,214 @@ function BlankDocument({ document, onClose, onSaved }: { document: SavedDocument
     const [saveError, setSaveError] = useState<string | null>(null);
     const [isDirty, setIsDirty] = useState(false);
     const [isSaved, setIsSaved] = useState(false);
-    const editVersion = useRef(0);
     const [wordCount, setWordCount] = useState(0);
+    const editVersion = useRef(0);
+    const saveStatus = getSaveStatus({
+        loadError,
+        saveError,
+        isSaving,
+        isSaved,
+        isDirty,
+    });
+
     useEffect(() => {
-        if (!document) return;
+        if (!document) {
+            return;
+        }
+
         let cancelled = false;
-        void loadDocument(document.id).then((loaded) => {
-            if (!cancelled) { setInitialContent(loaded.content); setContent(loaded.content); }
-        }).catch((reason: unknown) => {
-            if (!cancelled) setLoadError(reason instanceof Error ? reason.message : "Unable to open this document.");
-        }).finally(() => { if (!cancelled) setIsLoading(false); });
-        return () => { cancelled = true; };
+
+        void loadDocument(document.id)
+            .then((loadedDocument) => {
+                if (!cancelled) {
+                    setInitialContent(loadedDocument.content);
+                    setContent(loadedDocument.content);
+                }
+            })
+            .catch((reason: unknown) => {
+                if (!cancelled) {
+                    setLoadError(
+                        reason instanceof Error
+                            ? reason.message
+                            : "Unable to open this document.",
+                    );
+                }
+            })
+            .finally(() => {
+                if (!cancelled) {
+                    setIsLoading(false);
+                }
+            });
+
+        return () => {
+            cancelled = true;
+        };
     }, [document]);
+
     const markEdited = () => {
         editVersion.current += 1;
         setIsDirty(true);
         setIsSaved(false);
     };
+
     const save = async () => {
         const versionAtSave = editVersion.current;
         setIsSaving(true);
         setSaveError(null);
         setIsSaved(false);
+
         let didSave = false;
+
         try {
             setDocumentId(await saveDocument(documentId, title, content));
             onSaved();
             didSave = true;
+        } catch (reason: unknown) {
+            setSaveError(
+                reason instanceof Error
+                    ? reason.message
+                    : "Unable to save this document.",
+            );
+        } finally {
+            setIsSaving(false);
         }
-        catch (reason) { setSaveError(reason instanceof Error ? reason.message : "Unable to save this document."); }
-        finally { setIsSaving(false); }
+
         if (didSave && versionAtSave === editVersion.current) {
             setIsDirty(false);
             setIsSaved(true);
         }
     };
+
     const config = {
         namespace: "ButterflightEditor",
         theme: editorTheme,
         nodes: [HeadingNode, QuoteNode, LinkNode, CodeNode, ListNode, ListItemNode],
-        editorState: initialContent ? () => {
-            $convertFromMarkdownString(initialContent, TRANSFORMERS, undefined, { shouldPreserveNewLines: true });
-        } : undefined,
-        onError(error: Error) { throw error; },
+        editorState: initialContent
+            ? () => {
+                  $convertFromMarkdownString(
+                      initialContent,
+                      TRANSFORMERS,
+                      undefined,
+                      { shouldPreserveNewLines: true },
+                  );
+              }
+            : undefined,
+        onError(error: Error) {
+            throw error;
+        },
     };
-    const updateWordCount = (state: EditorState) => {
+
+    const handleEditorChange = (state: EditorState) => {
         state.read(() => {
             const text = $getRoot().getTextContent().trim();
             setWordCount(text ? text.split(/\s+/).length : 0);
+
+            const nextContent = $convertToMarkdownString(
+                TRANSFORMERS,
+                undefined,
+                { shouldPreserveNewLines: true },
+            );
+            if (nextContent !== content) {
+                setContent(nextContent);
+                markEdited();
+            }
         });
     };
+
     return (
         <div className="editor-screen">
             <header className="editor-header">
-                <button className="editor-back-button" type="button" onClick={onClose} aria-label="Back to documents">← <span>Library</span></button>
+                <button
+                    className="editor-back-button"
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Back to documents"
+                >
+                    ← <span>Library</span>
+                </button>
                 <div className="editor-header-title">Butterflight</div>
                 <div className="editor-header-meta">
-                    <span className={`editor-save-status${loadError || saveError ? " is-error" : isSaved ? " is-saved" : ""}`} role="status" aria-live="polite">
-                        {loadError ? "Unable to open" : saveError ? "Save failed" : isSaving ? "Saving..." : isSaved ? "Saved" : isDirty ? "Unsaved changes" : ""}
+                    <span
+                        className={saveStatus.className}
+                        role="status"
+                        aria-live="polite"
+                    >
+                        {saveStatus.message}
                     </span>
-                    <span>{wordCount} {wordCount === 1 ? "word" : "words"}</span>
+                    <span>
+                        {wordCount} {wordCount === 1 ? "word" : "words"}
+                    </span>
                 </div>
-                <button className="editor-save-button" type="button" onClick={() => void save()} disabled={isSaving || isLoading || Boolean(document && loadError)}>{isSaving ? "Saving..." : "Save"}</button>
+                <button
+                    className="editor-save-button"
+                    type="button"
+                    onClick={() => void save()}
+                    disabled={isSaving || isLoading || Boolean(document && loadError)}
+                >
+                    {isSaving ? "Saving..." : "Save"}
+                </button>
             </header>
+
             {isLoading ? (
                 <main className="editor-workspace">
-                    <p className="editor-loading" role="status">Opening your document...</p>
+                    <p className="editor-loading" role="status">
+                        Opening your document...
+                    </p>
                 </main>
-            ) : <LexicalComposer initialConfig={config}>
-                <main className="editor-workspace">
-                    <div className="editor-document">
-                        <input className="editor-title" value={title} onChange={(event) => { setTitle(event.target.value); markEdited(); }} placeholder="Untitled document" aria-label="Document title" />
-                        {loadError ? <p className="editor-error" role="alert">{loadError}</p> : null}
-                        {saveError ? <p className="editor-error" role="alert">{saveError}</p> : null}
-                        <Toolbar />
-                        <div className="editor-writing-area">
-                            <RichTextPlugin
-                                contentEditable={<ContentEditable className="editor-content" aria-label="Document text" />}
-                                placeholder={<div className="editor-placeholder">Start writing...</div>}
-                                ErrorBoundary={LexicalErrorBoundary}
+            ) : (
+                <LexicalComposer initialConfig={config}>
+                    <main className="editor-workspace">
+                        <div className="editor-document">
+                            <input
+                                className="editor-title"
+                                value={title}
+                                onChange={(event) => {
+                                    setTitle(event.target.value);
+                                    markEdited();
+                                }}
+                                placeholder="Untitled document"
+                                aria-label="Document title"
                             />
-                            <HistoryPlugin />
-                            <ListPlugin />
-                            <FormattingShortcutsPlugin />
-                            <MarkdownShortcutPlugin transformers={TRANSFORMERS} />
-                            <OnChangePlugin onChange={(state) => {
-                                updateWordCount(state);
-                                state.read(() => {
-                                    const nextContent = $convertToMarkdownString(TRANSFORMERS, undefined, { shouldPreserveNewLines: true });
-                                    if (nextContent !== content) {
-                                        setContent(nextContent);
-                                        markEdited();
+                            {loadError ? (
+                                <p className="editor-error" role="alert">
+                                    {loadError}
+                                </p>
+                            ) : null}
+                            {saveError ? (
+                                <p className="editor-error" role="alert">
+                                    {saveError}
+                                </p>
+                            ) : null}
+                            <Toolbar />
+                            <div className="editor-writing-area">
+                                <RichTextPlugin
+                                    contentEditable={
+                                        <ContentEditable
+                                            className="editor-content"
+                                            aria-label="Document text"
+                                        />
                                     }
-                                });
-                            }} />
+                                    placeholder={
+                                        <div className="editor-placeholder">
+                                            Start writing...
+                                        </div>
+                                    }
+                                    ErrorBoundary={LexicalErrorBoundary}
+                                />
+                                <HistoryPlugin />
+                                <ListPlugin />
+                                <FormattingShortcutsPlugin />
+                                <MarkdownShortcutPlugin
+                                    transformers={TRANSFORMERS}
+                                />
+                                <OnChangePlugin
+                                    onChange={handleEditorChange}
+                                />
+                            </div>
                         </div>
-                    </div>
-                </main>
-            </LexicalComposer>}
+                    </main>
+                </LexicalComposer>
+            )}
         </div>
     );
-}
-
-export function Editor({ document = null, onClose, onSaved }: { document?: SavedDocument | null; onClose: () => void; onSaved: () => void }) {
-    return <BlankDocument document={document} onClose={onClose} onSaved={onSaved} />;
 }

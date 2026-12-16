@@ -1,40 +1,50 @@
 {
-  "$schema": "../gen/schemas/desktop-schema.json",
-  "identifier": "default",
-  "description": "Capability for the main window",
-  "windows": ["main"],
-  "permissions": [
-    "core:default",
-    "opener:default",
-    {
-      "identifier": "fs:allow-exists",
-      "allow": [
+    "$schema": "../gen/schemas/desktop-schema.json",
+    "identifier": "default",
+    "description": "Capability for the main window",
+    "windows": [
+        "main"
+    ],
+    "permissions": [
+        "core:default",
+        "opener:default",
         {
-          "path": "$HOME/.butterflight/manifest.json"
-        }
-      ]
-    },
-    {
-      "identifier": "fs:allow-read-text-file",
-      "allow": [
-        {
-          "path": "$HOME/.butterflight/manifest.json"
+            "identifier": "fs:allow-exists",
+            "allow": [
+                {
+                    "path": "$HOME/.butterflight/manifest.json"
+                }
+            ]
         },
         {
-          "path": "$HOME/.butterflight/docs/*"
+            "identifier": "fs:allow-read-text-file",
+            "allow": [
+                {
+                    "path": "$HOME/.butterflight/manifest.json"
+                },
+                {
+                    "path": "$HOME/.butterflight/docs/*"
+                }
+            ]
+        },
+        {
+            "identifier": "fs:allow-mkdir",
+            "allow": [
+                {
+                    "path": "$HOME/.butterflight/docs"
+                }
+            ]
+        },
+        {
+            "identifier": "fs:allow-write-text-file",
+            "allow": [
+                {
+                    "path": "$HOME/.butterflight/manifest.json"
+                },
+                {
+                    "path": "$HOME/.butterflight/docs/*"
+                }
+            ]
         }
-      ]
-    },
-    {
-      "identifier": "fs:allow-mkdir",
-      "allow": [{ "path": "$HOME/.butterflight/docs" }]
-    },
-    {
-      "identifier": "fs:allow-write-text-file",
-      "allow": [
-        { "path": "$HOME/.butterflight/manifest.json" },
-        { "path": "$HOME/.butterflight/docs/*" }
-      ]
-    }
-  ]
+    ]
 }
