@@ -34,5 +34,11 @@ install:
 test:
     node --test
 
-clean:
+clean: clean-desktop clean-web
     rm -rf dist/
+
+clean-desktop:
+    rm -rf desktop/src-tauri/target/
+
+clean-web:
+    rm -rf web/.next/

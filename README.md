@@ -100,4 +100,10 @@ just lint                 # Run linting across workspaces
 just typecheck            # Run TypeScript type-checking
 just check                # Run lint and typecheck
 just test                 # Run node.js tests
+
+
+# Manage
+just clean                # Clean all generated builds
+just clean-desktop        # Clean generated app builds
+just clean-web            # Clean generated website builds
 ```
