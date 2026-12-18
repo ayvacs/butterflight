@@ -338,6 +338,25 @@
     background: #fff0a8;
 }
 
+.editor-blockquote {
+    margin: 18px 0;
+    padding: 4px 0 4px 18px;
+    border-left: 3px solid #d7d0e9;
+    color: #65636f;
+}
+
+.editor-horizontal-rule {
+    height: 1px;
+    margin: 24px 0;
+    border: 0;
+    background: #d9d5df;
+}
+
+.editor-horizontal-rule-selected {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 3px;
+}
+
 .editor-loading {
     width: min(100%, 820px);
     margin: 0 auto;

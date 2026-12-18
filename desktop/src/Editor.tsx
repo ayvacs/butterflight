@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CodeNode } from "@lexical/code-core";
-import { LinkNode } from "@lexical/link";
+import { $createCodeNode, CodeNode } from "@lexical/code-core";
+import { $isLinkNode, LinkNode, TOGGLE_LINK_COMMAND } from "@lexical/link";
 import {
     $convertFromMarkdownString,
     $convertToMarkdownString,
@@ -19,12 +19,19 @@ import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { ListPlugin } from "@lexical/react/LexicalListPlugin";
 import { MarkdownShortcutPlugin } from "@lexical/react/LexicalMarkdownShortcutPlugin";
+import { HorizontalRulePlugin } from "@lexical/react/LexicalHorizontalRulePlugin";
+import {
+    HorizontalRuleNode,
+    INSERT_HORIZONTAL_RULE_COMMAND,
+} from "@lexical/react/LexicalHorizontalRuleNode";
 import { OnChangePlugin } from "@lexical/react/LexicalOnChangePlugin";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import {
     $createHeadingNode,
     $isHeadingNode,
     HeadingNode,
+    $createQuoteNode,
+    $isQuoteNode,
     QuoteNode,
     type HeadingTagType,
 } from "@lexical/rich-text";
@@ -52,6 +59,9 @@ type TextFormats = {
     bold: boolean;
     italic: boolean;
     underline: boolean;
+    strikethrough: boolean;
+    code: boolean;
+    highlight: boolean;
 };
 
 type EditorProps = {
@@ -62,6 +72,9 @@ type EditorProps = {
 
 const editorTheme = {
     paragraph: "editor-paragraph",
+    quote: "editor-blockquote",
+    hr: "editor-horizontal-rule",
+    hrSelected: "editor-horizontal-rule-selected",
     heading: {
         h1: "editor-heading-one",
         h2: "editor-heading-two",
@@ -94,6 +107,7 @@ const textFormatByShortcut: Record<string, TextFormatType> = {
     b: "bold",
     i: "italic",
     u: "underline",
+    x: "strikethrough",
 };
 
 // Render a reusable accessible button for an editor tool.
@@ -124,8 +138,17 @@ function ToolbarButton({
 }
 
 // Draw the alignment glyph for the selected paragraph alignment.
-function AlignmentIcon({ align }: { align: "left" | "center" }) {
-    const lastLine = align === "center" ? "M4 12.5h8" : "M2 12.5h8";
+function AlignmentIcon({
+    align,
+}: {
+    align: "left" | "center" | "right" | "justify";
+}) {
+    const lastLine =
+        align === "center"
+            ? "M4 12.5h8"
+            : align === "right"
+              ? "M6 12.5h8"
+              : "M2 12.5h12";
 
     return (
         <svg
@@ -163,11 +186,15 @@ function Toolbar() {
         bold: false,
         italic: false,
         underline: false,
+        strikethrough: false,
+        code: false,
+        highlight: false,
     });
     const [alignment, setAlignment] = useState<ElementFormatType>("left");
-    const [heading, setHeading] = useState<HeadingTagType | "paragraph">(
-        "paragraph",
-    );
+    const [heading, setHeading] = useState<
+        HeadingTagType | "paragraph" | "quote" | "code"
+    >("paragraph");
+    const [isLink, setIsLink] = useState(false);
 
     // Apply or remove an inline text style.
     const formatText = (format: TextFormatType) => {
@@ -179,8 +206,9 @@ function Toolbar() {
         editor.dispatchCommand(FORMAT_ELEMENT_COMMAND, format);
     };
 
-    // Change the selected block between a paragraph and heading level.
-    const formatHeading = (tag: HeadingTagType | "paragraph") => {
+    const formatBlock = (
+        block: HeadingTagType | "paragraph" | "quote" | "code",
+    ) => {
         editor.update(() => {
             const selection = $getSelection();
             if (!$isRangeSelection(selection)) {
@@ -188,8 +216,29 @@ function Toolbar() {
             }
 
             $setBlocksType(selection, () =>
-                tag === "paragraph" ? $createParagraphNode() : $createHeadingNode(tag),
+                block === "paragraph"
+                    ? $createParagraphNode()
+                    : block === "quote"
+                      ? $createQuoteNode()
+                      : block === "code"
+                        ? $createCodeNode()
+                        : $createHeadingNode(block),
             );
+        });
+    };
+
+    const toggleLink = () => {
+        editor.update(() => {
+            const selection = $getSelection();
+            if (!$isRangeSelection(selection) || selection.isCollapsed()) {
+                return;
+            }
+            const url = window.prompt("Link URL");
+            if (url?.trim()) {
+                editor.dispatchCommand(TOGGLE_LINK_COMMAND, url.trim());
+            } else if (url === "") {
+                editor.dispatchCommand(TOGGLE_LINK_COMMAND, null);
+            }
         });
     };
 
@@ -203,9 +252,13 @@ function Toolbar() {
                             bold: false,
                             italic: false,
                             underline: false,
+                            strikethrough: false,
+                            code: false,
+                            highlight: false,
                         });
                         setAlignment("left");
                         setHeading("paragraph");
+                        setIsLink(false);
                         return;
                     }
 
@@ -213,6 +266,9 @@ function Toolbar() {
                         bold: selection.hasFormat("bold"),
                         italic: selection.hasFormat("italic"),
                         underline: selection.hasFormat("underline"),
+                        strikethrough: selection.hasFormat("strikethrough"),
+                        code: selection.hasFormat("code"),
+                        highlight: selection.hasFormat("highlight"),
                     });
 
                     const anchorNode = selection.anchor.getNode();
@@ -227,8 +283,15 @@ function Toolbar() {
                     setHeading(
                         $isHeadingNode(blockNode)
                             ? blockNode.getTag()
-                            : "paragraph",
+                            : $isQuoteNode(blockNode)
+                              ? "quote"
+                              : blockNode?.getType() === "code"
+                                ? "code"
+                                : "paragraph",
                     );
+
+                    const parentNode = anchorNode.getParent();
+                    setIsLink($isLinkNode(anchorNode) || $isLinkNode(parentNode));
                 });
             }),
         [editor],
@@ -258,6 +321,34 @@ function Toolbar() {
                 >
                     <u>U</u>
                 </ToolbarButton>
+                <ToolbarButton
+                    label="Strikethrough"
+                    pressed={activeFormats.strikethrough}
+                    onClick={() => formatText("strikethrough")}
+                >
+                    <span aria-hidden="true"><s>S</s></span>
+                </ToolbarButton>
+                <ToolbarButton
+                    label="Inline code"
+                    pressed={activeFormats.code}
+                    onClick={() => formatText("code")}
+                >
+                    <span aria-hidden="true">&lt;/&gt;</span>
+                </ToolbarButton>
+                <ToolbarButton
+                    label="Highlight"
+                    pressed={activeFormats.highlight}
+                    onClick={() => formatText("highlight")}
+                >
+                    <span aria-hidden="true"><mark>H</mark></span>
+                </ToolbarButton>
+                <ToolbarButton
+                    label="Link"
+                    pressed={isLink}
+                    onClick={toggleLink}
+                >
+                    <span aria-hidden="true">↗</span>
+                </ToolbarButton>
             </div>
             <span className="editor-toolbar-divider" aria-hidden="true" />
             <div
@@ -271,12 +362,19 @@ function Toolbar() {
                     value={heading}
                     onChange={(event) => {
                         const value = event.currentTarget.value;
-                        if (value === "paragraph" || isHeadingTag(value)) {
-                            formatHeading(value);
+                        if (
+                            value === "paragraph" ||
+                            value === "quote" ||
+                            value === "code" ||
+                            isHeadingTag(value)
+                        ) {
+                            formatBlock(value);
                         }
                     }}
                 >
                     <option value="paragraph">Paragraph</option>
+                    <option value="quote">Block quote</option>
+                    <option value="code">Code block</option>
                     <option value="h1">Heading 1</option>
                     <option value="h2">Heading 2</option>
                     <option value="h3">Heading 3</option>
@@ -305,6 +403,20 @@ function Toolbar() {
                 >
                     <AlignmentIcon align="center" />
                 </ToolbarButton>
+                <ToolbarButton
+                    label="Align right"
+                    pressed={alignment === "right"}
+                    onClick={() => formatElement("right")}
+                >
+                    <AlignmentIcon align="right" />
+                </ToolbarButton>
+                <ToolbarButton
+                    label="Justify"
+                    pressed={alignment === "justify"}
+                    onClick={() => formatElement("justify")}
+                >
+                    <AlignmentIcon align="justify" />
+                </ToolbarButton>
             </div>
             <span className="editor-toolbar-divider" aria-hidden="true" />
             <div className="editor-toolbar-group" role="group" aria-label="Lists">
@@ -326,6 +438,17 @@ function Toolbar() {
                     }
                 >
                     <span className="editor-list-glyph" aria-hidden="true">1.</span>
+                </ToolbarButton>
+            </div>
+            <span className="editor-toolbar-divider" aria-hidden="true" />
+            <div className="editor-toolbar-group" role="group" aria-label="Insert">
+                <ToolbarButton
+                    label="Horizontal rule"
+                    onClick={() =>
+                        editor.dispatchCommand(INSERT_HORIZONTAL_RULE_COMMAND, undefined)
+                    }
+                >
+                    <span aria-hidden="true">─</span>
                 </ToolbarButton>
             </div>
         </div>
@@ -366,13 +489,31 @@ function FormattingShortcutsPlugin() {
                 }
 
                 const format = textFormatByShortcut[event.key.toLowerCase()];
-                if (!format) {
-                    return false;
+                if (format) {
+                    event.preventDefault();
+                    editor.dispatchCommand(TOGGLE_TEXT_FORMAT_COMMAND, format);
+                    return true;
                 }
 
-                event.preventDefault();
-                editor.dispatchCommand(TOGGLE_TEXT_FORMAT_COMMAND, format);
-                return true;
+                if (event.key.toLowerCase() === "k") {
+                    event.preventDefault();
+                    editor.update(() => {
+                        const selection = $getSelection();
+                        if (!$isRangeSelection(selection) || selection.isCollapsed()) {
+                            return;
+                        }
+                        const url = window.prompt("Link URL");
+                        if (url !== null) {
+                            editor.dispatchCommand(
+                                TOGGLE_LINK_COMMAND,
+                                url.trim() || null,
+                            );
+                        }
+                    });
+                    return true;
+                }
+
+                return false;
             },
             COMMAND_PRIORITY_HIGH,
         );
@@ -583,7 +724,15 @@ export function Editor({
     const config = {
         namespace: "ButterflightEditor",
         theme: editorTheme,
-        nodes: [HeadingNode, QuoteNode, LinkNode, CodeNode, ListNode, ListItemNode],
+        nodes: [
+            HeadingNode,
+            QuoteNode,
+            LinkNode,
+            CodeNode,
+            ListNode,
+            ListItemNode,
+            HorizontalRuleNode,
+        ],
         editorState: initialContent
             ? () => {
                   $convertFromMarkdownString(
@@ -700,6 +849,7 @@ export function Editor({
                                 />
                                 <HistoryPlugin />
                                 <ListPlugin />
+                                <HorizontalRulePlugin />
                                 <FormattingShortcutsPlugin />
                                 <MarkdownShortcutPlugin
                                     transformers={TRANSFORMERS}
