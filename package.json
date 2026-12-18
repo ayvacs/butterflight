@@ -9,5 +9,8 @@
     "devDependencies": {
         "concurrently": "^9.1.2",
         "jiti": "^2.7.0"
+    },
+    "allowScripts": {
+        "fsevents@2.3.3": true
     }
 }
