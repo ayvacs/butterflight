@@ -5,6 +5,12 @@ import {
     type KeyboardEvent,
 } from "react";
 import { loadSavedDocuments, type SavedDocument } from "./documents";
+import {
+    getDocumentCountLabel,
+    getResultsCountLabel,
+    getVisibleDocuments,
+    type DocumentSortOrder,
+} from "./library";
 import { Editor } from "./Editor";
 import "./App.css";
 
@@ -129,7 +135,7 @@ function App() {
     const [activeDocument, setActiveDocument] = useState<SavedDocument | null>(null);
     const [refreshKey, setRefreshKey] = useState(0);
     const [searchQuery, setSearchQuery] = useState("");
-    const [sortOrder, setSortOrder] = useState<"recent" | "title">("recent");
+    const [sortOrder, setSortOrder] = useState<DocumentSortOrder>("recent");
 
     // Reload the library after saving; ignore a late response if this effect was replaced.
     useEffect(() => {
@@ -177,39 +183,19 @@ function App() {
     }, []);
 
     // Search both titles and full text, then apply the selected ordering.
-    const visibleDocuments = useMemo(() => {
-        const query = searchQuery.trim().toLocaleLowerCase();
-
-        return documents
-            .filter(
-                (document) =>
-                    query === "" ||
-                    document.title.toLocaleLowerCase().includes(query) ||
-                    document.searchText.toLocaleLowerCase().includes(query),
-            )
-            .sort((first, second) =>
-                sortOrder === "recent"
-                    ? second.updatedAtTimestamp - first.updatedAtTimestamp
-                    : first.title.localeCompare(second.title, undefined, {
-                          sensitivity: "base",
-                      }),
-            );
-    }, [documents, searchQuery, sortOrder]);
-
-    const documentCountLabel = isLoading
-        ? "Loading documents..."
-        : loadError
-          ? "Unable to load documents"
-          : `${documents.length} ${
-                documents.length === 1 ? "document" : "documents"
-            } in your library`;
-    const resultsCountLabel = searchQuery.trim()
-        ? `${visibleDocuments.length} ${
-              visibleDocuments.length === 1 ? "match" : "matches"
-          } for “${searchQuery.trim()}”`
-        : `Showing ${visibleDocuments.length} ${
-              visibleDocuments.length === 1 ? "document" : "documents"
-          }`;
+    const visibleDocuments = useMemo(
+        () => getVisibleDocuments(documents, searchQuery, sortOrder),
+        [documents, searchQuery, sortOrder],
+    );
+    const documentCountLabel = getDocumentCountLabel(
+        documents.length,
+        isLoading,
+        Boolean(loadError),
+    );
+    const resultsCountLabel = getResultsCountLabel(
+        visibleDocuments.length,
+        searchQuery,
+    );
 
     // Open a blank editor for a new document.
     const startNewDocument = () => {
