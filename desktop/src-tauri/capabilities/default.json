@@ -15,6 +15,23 @@
             "allow": [
                 {
                     "path": "$HOME/.butterflight/manifest.json"
+                },
+                {
+                    "path": "$HOME/.butterflight/history"
+                },
+                {
+                    "path": "$HOME/.butterflight/history/**"
+                }
+            ]
+        },
+        {
+            "identifier": "fs:allow-read-dir",
+            "allow": [
+                {
+                    "path": "$HOME/.butterflight/history"
+                },
+                {
+                    "path": "$HOME/.butterflight/history/*"
                 }
             ]
         },
@@ -26,6 +43,9 @@
                 },
                 {
                     "path": "$HOME/.butterflight/docs/*"
+                },
+                {
+                    "path": "$HOME/.butterflight/history/**"
                 }
             ]
         },
@@ -34,6 +54,12 @@
             "allow": [
                 {
                     "path": "$HOME/.butterflight/docs"
+                },
+                {
+                    "path": "$HOME/.butterflight/history"
+                },
+                {
+                    "path": "$HOME/.butterflight/history/*"
                 }
             ]
         },
@@ -45,6 +71,17 @@
                 },
                 {
                     "path": "$HOME/.butterflight/docs/*"
+                },
+                {
+                    "path": "$HOME/.butterflight/history/**"
+                }
+            ]
+        },
+        {
+            "identifier": "fs:allow-remove",
+            "allow": [
+                {
+                    "path": "$HOME/.butterflight/history/**"
                 }
             ]
         }

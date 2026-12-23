@@ -18,11 +18,14 @@ import { HorizontalRuleNode } from "@lexical/react/LexicalHorizontalRuleNode";
 import { OnChangePlugin } from "@lexical/react/LexicalOnChangePlugin";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { HeadingNode, QuoteNode } from "@lexical/rich-text";
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $getRoot, type EditorState } from "lexical";
 import { loadDocument, saveDocument, type SavedDocument } from "./documents";
+import { saveSnapshot, type DocumentSnapshot } from "./history";
 import { EditorFormattingPlugin } from "./components/EditorFormattingPlugin";
 import { EditorFocusPlugin } from "./components/EditorFocusPlugin";
 import { EditorToolbar } from "./components/EditorToolbar";
+import { HistoryDrawer } from "./components/HistoryDrawer";
 import {
     getNativeWindowState,
     setNativeFullscreen,
@@ -64,6 +67,42 @@ const editorTheme = {
         highlight: "editor-text-highlight",
     },
 };
+
+type RestoreRequest = {
+    nonce: number;
+    content: string;
+};
+
+// Apply restored Markdown into the active Lexical editor while preserving undo history.
+function EditorRestorePlugin({
+    restoreRequest,
+}: {
+    restoreRequest: RestoreRequest | null;
+}) {
+    const [editor] = useLexicalComposerContext();
+    const lastAppliedNonce = useRef<number | null>(null);
+
+    useEffect(() => {
+        if (
+            !restoreRequest ||
+            lastAppliedNonce.current === restoreRequest.nonce
+        ) {
+            return;
+        }
+        lastAppliedNonce.current = restoreRequest.nonce;
+
+        editor.update(() => {
+            $convertFromMarkdownString(
+                restoreRequest.content,
+                TRANSFORMERS,
+                undefined,
+                { shouldPreserveNewLines: true },
+            );
+        });
+    }, [editor, restoreRequest]);
+
+    return null;
+}
 
 // Choose the status message and style shown beside the word count.
 function getSaveStatus({
@@ -117,6 +156,10 @@ export function Editor({
     const [showLeaveWarning, setShowLeaveWarning] = useState(false);
     const [wordCount, setWordCount] = useState(0);
     const [isFocusMode, setIsFocusMode] = useState(false);
+    const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+    const [restoreRequest, setRestoreRequest] = useState<RestoreRequest | null>(
+        null,
+    );
     const [windowControlsSupported, setWindowControlsSupported] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const editVersion = useRef(0);
@@ -182,9 +225,13 @@ export function Editor({
         let didSave = false;
 
         try {
-            setDocumentId(await saveDocument(documentId, title, content));
+            const savedId = await saveDocument(documentId, title, content);
+            setDocumentId(savedId);
             onSaved();
             didSave = true;
+            void saveSnapshot(savedId, title, content, "save").catch(() => {
+                // Keep document save successful even if local history cannot be written.
+            });
         } catch (reason: unknown) {
             setSaveError(
                 reason instanceof Error
@@ -236,9 +283,16 @@ export function Editor({
                 return;
             }
 
-            if (event.key === "Escape" && isFocusMode && !showLeaveWarning) {
-                event.preventDefault();
-                setIsFocusMode(false);
+            if (event.key === "Escape" && !showLeaveWarning) {
+                if (isHistoryOpen) {
+                    event.preventDefault();
+                    setIsHistoryOpen(false);
+                    return;
+                }
+                if (isFocusMode) {
+                    event.preventDefault();
+                    setIsFocusMode(false);
+                }
             }
         };
 
@@ -273,6 +327,35 @@ export function Editor({
         } catch {
             // Ignore window control errors outside supported platforms.
         }
+    };
+
+    // Periodically record local auto-snapshots while editing an existing document.
+    useEffect(() => {
+        if (!documentId || !isDirty || isLoading) {
+            return;
+        }
+
+        const timer = window.setInterval(() => {
+            void saveSnapshot(documentId, title, content, "auto").catch(() => {
+                // Ignore background snapshot errors.
+            });
+        }, 120_000);
+
+        return () => window.clearInterval(timer);
+    }, [documentId, isDirty, isLoading, title, content]);
+
+    const handleRestoreSnapshot = (snapshot: DocumentSnapshot) => {
+        if (documentId && isDirty) {
+            void saveSnapshot(documentId, title, content, "restore").catch(
+                () => {},
+            );
+        }
+
+        setTitle(snapshot.title);
+        setContent(snapshot.content);
+        setRestoreRequest({ nonce: Date.now(), content: snapshot.content });
+        markEdited();
+        setIsHistoryOpen(false);
     };
 
     // Keep the user in control when closing with unsaved changes.
@@ -390,6 +473,15 @@ export function Editor({
                         <button
                             className="editor-mode-button"
                             type="button"
+                            aria-pressed={isHistoryOpen}
+                            title="Browse local version history"
+                            onClick={() => setIsHistoryOpen((prev) => !prev)}
+                        >
+                            History
+                        </button>
+                        <button
+                            className="editor-mode-button"
+                            type="button"
                             aria-pressed={isFocusMode}
                             title="Focus mode (⌘⇧F)"
                             onClick={() => setIsFocusMode((prev) => !prev)}
@@ -501,6 +593,9 @@ export function Editor({
                                 <HorizontalRulePlugin />
                                 <EditorFormattingPlugin />
                                 <EditorFocusPlugin isFocusMode={isFocusMode} />
+                                <EditorRestorePlugin
+                                    restoreRequest={restoreRequest}
+                                />
                                 <MarkdownShortcutPlugin
                                     transformers={TRANSFORMERS}
                                 />
@@ -512,6 +607,12 @@ export function Editor({
                     </main>
                 </LexicalComposer>
             )}
+            <HistoryDrawer
+                documentId={documentId}
+                isOpen={isHistoryOpen}
+                onClose={() => setIsHistoryOpen(false)}
+                onRestore={handleRestoreSnapshot}
+            />
             {showLeaveWarning ? (
                 <div className="leave-warning-backdrop">
                     <section
