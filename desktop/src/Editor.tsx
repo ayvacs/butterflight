@@ -21,7 +21,12 @@ import { HeadingNode, QuoteNode } from "@lexical/rich-text";
 import { $getRoot, type EditorState } from "lexical";
 import { loadDocument, saveDocument, type SavedDocument } from "./documents";
 import { EditorFormattingPlugin } from "./components/EditorFormattingPlugin";
+import { EditorFocusPlugin } from "./components/EditorFocusPlugin";
 import { EditorToolbar } from "./components/EditorToolbar";
+import {
+    getNativeWindowState,
+    setNativeFullscreen,
+} from "./windowControls";
 import "./Editor.css";
 
 type EditorProps = {
@@ -111,6 +116,9 @@ export function Editor({
     const [isSaved, setIsSaved] = useState(false);
     const [showLeaveWarning, setShowLeaveWarning] = useState(false);
     const [wordCount, setWordCount] = useState(0);
+    const [isFocusMode, setIsFocusMode] = useState(false);
+    const [windowControlsSupported, setWindowControlsSupported] = useState(false);
+    const [isFullscreen, setIsFullscreen] = useState(false);
     const editVersion = useRef(0);
     const keepEditingButtonRef = useRef<HTMLButtonElement>(null);
     const saveStatus = getSaveStatus({
@@ -205,21 +213,67 @@ export function Editor({
     // Save from anywhere in the editor with the platform's usual shortcut.
     useEffect(() => {
         // Ignore the shortcut while the document cannot safely be saved.
-        const handleSaveShortcut = (event: globalThis.KeyboardEvent) => {
+        const handleEditorShortcuts = (event: globalThis.KeyboardEvent) => {
             if (
                 (event.metaKey || event.ctrlKey) &&
+                !event.shiftKey &&
                 event.key.toLocaleLowerCase() === "s"
             ) {
                 event.preventDefault();
                 if (!isSaving && !isLoading && !(Boolean(document) && loadError)) {
                     void save();
                 }
+                return;
+            }
+
+            if (
+                (event.metaKey || event.ctrlKey) &&
+                event.shiftKey &&
+                event.key.toLocaleLowerCase() === "f"
+            ) {
+                event.preventDefault();
+                setIsFocusMode((prev) => !prev);
+                return;
+            }
+
+            if (event.key === "Escape" && isFocusMode && !showLeaveWarning) {
+                event.preventDefault();
+                setIsFocusMode(false);
             }
         };
 
-        window.addEventListener("keydown", handleSaveShortcut);
-        return () => window.removeEventListener("keydown", handleSaveShortcut);
+        window.addEventListener("keydown", handleEditorShortcuts);
+        return () => window.removeEventListener("keydown", handleEditorShortcuts);
     });
+
+    // Keep native window fullscreen state in sync with Tauri.
+    useEffect(() => {
+        let cancelled = false;
+
+        const syncWindowState = () => {
+            void getNativeWindowState().then((state) => {
+                if (!cancelled) {
+                    setWindowControlsSupported(state.supported);
+                    setIsFullscreen(state.isFullscreen);
+                }
+            });
+        };
+
+        syncWindowState();
+        window.addEventListener("resize", syncWindowState);
+        return () => {
+            cancelled = true;
+            window.removeEventListener("resize", syncWindowState);
+        };
+    }, []);
+
+    const toggleFullscreen = async () => {
+        try {
+            setIsFullscreen(await setNativeFullscreen(!isFullscreen));
+        } catch {
+            // Ignore window control errors outside supported platforms.
+        }
+    };
 
     // Keep the user in control when closing with unsaved changes.
     useEffect(() => {
@@ -299,8 +353,12 @@ export function Editor({
         });
     };
 
+    const screenClassName = isFocusMode
+        ? "editor-screen is-focus-mode"
+        : "editor-screen";
+
     return (
-        <div className="editor-screen">
+        <div className={screenClassName}>
             <header className="editor-header">
                 <button
                     className="editor-back-button"
@@ -323,16 +381,74 @@ export function Editor({
                         {wordCount} {wordCount === 1 ? "word" : "words"}
                     </span>
                 </div>
-                <button
-                    className="editor-save-button"
-                    type="button"
-                    onClick={() => void save()}
-                    disabled={isSaving || isLoading || Boolean(document && loadError)}
-                >
-                    {isSaving ? "Saving..." : "Save"}
-                    <kbd aria-hidden="true">⌘ S</kbd>
-                </button>
+                <div className="editor-header-actions">
+                    <div
+                        className="editor-mode-controls"
+                        role="group"
+                        aria-label="Writing mode and window controls"
+                    >
+                        <button
+                            className="editor-mode-button"
+                            type="button"
+                            aria-pressed={isFocusMode}
+                            title="Focus mode (⌘⇧F)"
+                            onClick={() => setIsFocusMode((prev) => !prev)}
+                        >
+                            Focus
+                        </button>
+                        {windowControlsSupported ? (
+                            <button
+                                className="editor-mode-button"
+                                type="button"
+                                aria-pressed={isFullscreen}
+                                title="Toggle native fullscreen"
+                                onClick={() => void toggleFullscreen()}
+                            >
+                                Fullscreen
+                            </button>
+                        ) : null}
+                    </div>
+                    <button
+                        className="editor-save-button"
+                        type="button"
+                        onClick={() => void save()}
+                        disabled={isSaving || isLoading || Boolean(document && loadError)}
+                    >
+                        {isSaving ? "Saving..." : "Save"}
+                        <kbd aria-hidden="true">⌘ S</kbd>
+                    </button>
+                </div>
             </header>
+
+            {isFocusMode ? (
+                <div
+                    className="editor-focus-hud"
+                    role="region"
+                    aria-label="Focus mode controls"
+                >
+                    <span className="editor-focus-hud-meta">
+                        {wordCount} {wordCount === 1 ? "word" : "words"}
+                        {saveStatus.message ? ` · ${saveStatus.message}` : ""}
+                    </span>
+                    {windowControlsSupported ? (
+                        <button
+                            className="editor-mode-button"
+                            type="button"
+                            aria-pressed={isFullscreen}
+                            onClick={() => void toggleFullscreen()}
+                        >
+                            Fullscreen
+                        </button>
+                    ) : null}
+                    <button
+                        className="editor-mode-button is-exit"
+                        type="button"
+                        onClick={() => setIsFocusMode(false)}
+                    >
+                        Exit Focus <kbd aria-hidden="true">Esc</kbd>
+                    </button>
+                </div>
+            ) : null}
 
             {isLoading ? (
                 <main className="editor-workspace">
@@ -384,6 +500,7 @@ export function Editor({
                                 <ListPlugin />
                                 <HorizontalRulePlugin />
                                 <EditorFormattingPlugin />
+                                <EditorFocusPlugin isFocusMode={isFocusMode} />
                                 <MarkdownShortcutPlugin
                                     transformers={TRANSFORMERS}
                                 />
