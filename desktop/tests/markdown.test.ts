@@ -7,6 +7,7 @@ import { ListItemNode, ListNode } from "@lexical/list";
 import { HorizontalRuleNode } from "@lexical/react/LexicalHorizontalRuleNode";
 import { HeadingNode, QuoteNode } from "@lexical/rich-text";
 import { createEditor } from "lexical";
+import { createExcerpt } from "../src/documents.ts";
 
 test("imports and exports Markdown headings without flattening document content", () => {
   const markdown = "# Morning pages\n\nA **bold** thought.\n\n## Small observations";
@@ -78,4 +79,52 @@ test("imports and exports rich inline and block Markdown features", () => {
   assert.match(savedMarkdown, /\[a link\]\(https:\/\/example\.com\)/);
   assert.match(savedMarkdown, /^---$/m);
   assert.match(savedMarkdown, /```ts/m);
+});
+
+test("createExcerpt strips block and inline Markdown without corrupting prose", () => {
+  const markdown = [
+    "# Morning pages ##",
+    "",
+    "> > A **bold** and *italic* and ***both*** note.",
+    "",
+    "- One",
+    "+ Two",
+    "1. Three",
+    "- [x] Done",
+    "",
+    "---",
+    "",
+    "~~Struck~~, ==highlighted==, `code_var`, [Wiki](https://en.wikipedia.org/wiki/Markdown_(markup)), ![Photo](https://example.com/a_(1).png)",
+    "",
+    "```ts",
+    "const answer = 2 * 3;",
+    "```",
+  ].join("\n");
+
+  const excerpt = createExcerpt(markdown);
+  assert.equal(
+    excerpt,
+    "Morning pages A bold and italic and both note. One Two Three Done Struck, highlighted, code_var, Wiki, Photo const answer = 2 * 3;",
+  );
+});
+
+test("createExcerpt strips mid-word and multi-word highlight markers", () => {
+  const markdown =
+    "Small o==bservations== ==The library doors make a soft double-thunk when they close.==";
+  assert.equal(
+    createExcerpt(markdown),
+    "Small observations The library doors make a soft double-thunk when they close.",
+  );
+});
+
+test("createExcerpt preserves literal symbols and escaped characters in prose", () => {
+  const markdown = "Use snake_case_var when 2 * 3 = 6, x > y, ~10ms, and \\*literal\\*.";
+  assert.equal(
+    createExcerpt(markdown),
+    "Use snake_case_var when 2 * 3 = 6, x > y, ~10ms, and *literal*.",
+  );
+});
+
+test("createExcerpt returns Empty document when only formatting markers exist", () => {
+  assert.equal(createExcerpt("# \n\n---\n\n> "), "Empty document");
 });

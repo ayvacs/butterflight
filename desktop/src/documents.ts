@@ -149,15 +149,123 @@ export function parseManifest(value: unknown): Manifest {
     };
 }
 
+// Strip inline Markdown syntax while preserving literal punctuation in prose.
+function stripInlineMarkdown(line: string): string {
+    // Protect inline code spans and backslash escapes so they are not treated as formatting.
+    const codeSpans: string[] = [];
+    const escapes: string[] = [];
+    let text = line
+        .replace(/(`+)([\s\S]*?)\1/g, (_match, _ticks, code: string) => {
+            const token = `\u0000CODE${codeSpans.length}\u0000`;
+            codeSpans.push(code);
+            return token;
+        })
+        .replace(/\\([\\`*_{}[\]()#+\-.!~>=|])/g, (_match, escaped: string) => {
+            const token = `\u0000ESC${escapes.length}\u0000`;
+            escapes.push(escaped);
+            return token;
+        });
+
+    text = text
+        // Images and links (supporting one level of balanced parentheses in URLs).
+        .replace(
+            /!\[([^\]]*)\]\((?:[^()\s]+|\([^)]*\))*(?:\s+["'][^"']*["'])?\)/g,
+            "$1",
+        )
+        .replace(/!\[([^\]]*)\]\[[^\]]*\]/g, "$1")
+        .replace(
+            /\[([^\]]+)\]\((?:[^()\s]+|\([^)]*\))*(?:\s+["'][^"']*["'])?\)/g,
+            "$1",
+        )
+        .replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1")
+        .replace(/<((?:https?:\/\/|mailto:)[^>\s]+)>/gi, "$1")
+        // Bold, italic, highlight, and strikethrough.
+        .replace(/\*\*\*(?=\S)(.+?)(?<=\S)\*\*\*/g, "$1")
+        .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "$1")
+        .replace(/\*(?=\S)(.+?)(?<=\S)\*/g, "$1")
+        .replace(
+            /(^|[^\p{L}\p{N}_])(___|__|_)(?=\S)(.+?)(?<=\S)\2(?=$|[^\p{L}\p{N}_])/gu,
+            "$1$3",
+        )
+        .replace(/==(?=\S)(.+?)(?<=\S)==/g, "$1")
+        .replace(/~~(?=\S)(.+?)(?<=\S)~~/g, "$1");
+
+    return text
+        .replace(/\u0000ESC(\d+)\u0000/g, (_match, index: string) => {
+            return escapes[Number(index)] ?? "";
+        })
+        .replace(/\u0000CODE(\d+)\u0000/g, (_match, index: string) => {
+            return codeSpans[Number(index)] ?? "";
+        });
+}
+
 // Build a short plain-text preview from Markdown content.
-function createExcerpt(content: string): string {
-    const text = content
-        .replace(/^#{1,6}\s+/gm, "")
-        .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-        .replace(/[`*_~>]/g, "")
-        .replace(/\s+/g, " ")
-        .trim();
+export function createExcerpt(content: string): string {
+    const normalized = content
+        .replace(/\r\n?/g, "\n")
+        .replace(/<!--[\s\S]*?-->/g, " ");
+    const lines = normalized.split("\n");
+    const parts: string[] = [];
+    let codeFence: { char: string; length: number } | null = null;
+
+    for (const rawLine of lines) {
+        if (codeFence) {
+            const closeMatch = rawLine.match(/^\s*(`{3,}|~{3,})\s*$/);
+            if (
+                closeMatch &&
+                closeMatch[1][0] === codeFence.char &&
+                closeMatch[1].length >= codeFence.length
+            ) {
+                codeFence = null;
+            } else {
+                const trimmed = rawLine.trim();
+                if (trimmed) {
+                    parts.push(trimmed);
+                }
+            }
+            continue;
+        }
+
+        const openMatch = rawLine.match(/^\s*(`{3,}|~{3,})([^\n]*)$/);
+        if (
+            openMatch &&
+            !(openMatch[1][0] === "`" && openMatch[2].includes("`"))
+        ) {
+            codeFence = {
+                char: openMatch[1][0],
+                length: openMatch[1].length,
+            };
+            continue;
+        }
+
+        // Skip thematic breaks, setext heading underlines, link definitions, and table separators.
+        if (
+            /^\s*(?:[-*_]\s*){3,}$/.test(rawLine) ||
+            /^\s*=+\s*$/.test(rawLine) ||
+            /^\s*-+\s*$/.test(rawLine) ||
+            /^\s*\[[^\]]+\]:\s+\S+.*$/.test(rawLine) ||
+            /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(rawLine)
+        ) {
+            continue;
+        }
+
+        let line = rawLine
+            .replace(/^\s*(?:>\s?)+/, "")
+            .replace(/^\s*#{1,6}(?:\s+|$)/, "")
+            .replace(/\s+#+\s*$/, "")
+            .replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "");
+
+        if (/^\s*\|.*\|\s*$/.test(line)) {
+            line = line.replace(/^\s*\|/, "").replace(/\|\s*$/, "").replace(/\|/g, " ");
+        }
+
+        const cleaned = stripInlineMarkdown(line).trim();
+        if (cleaned) {
+            parts.push(cleaned);
+        }
+    }
+
+    const text = parts.join(" ").replace(/\s+/g, " ").trim();
 
     if (text.length === 0) {
         return "Empty document";
