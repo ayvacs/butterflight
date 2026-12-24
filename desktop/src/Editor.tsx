@@ -27,6 +27,12 @@ import { EditorFocusPlugin } from "./components/EditorFocusPlugin";
 import { EditorToolbar } from "./components/EditorToolbar";
 import { HistoryDrawer } from "./components/HistoryDrawer";
 import {
+    exportToHtml,
+    exportToPlainText,
+    getExportFilename,
+    triggerFileDownload,
+} from "./importExport";
+import {
     getNativeWindowState,
     setNativeFullscreen,
 } from "./windowControls";
@@ -157,12 +163,14 @@ export function Editor({
     const [wordCount, setWordCount] = useState(0);
     const [isFocusMode, setIsFocusMode] = useState(false);
     const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+    const [isExportOpen, setIsExportOpen] = useState(false);
     const [restoreRequest, setRestoreRequest] = useState<RestoreRequest | null>(
         null,
     );
     const [windowControlsSupported, setWindowControlsSupported] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const editVersion = useRef(0);
+    const exportMenuRef = useRef<HTMLDivElement>(null);
     const keepEditingButtonRef = useRef<HTMLButtonElement>(null);
     const saveStatus = getSaveStatus({
         loadError,
@@ -284,6 +292,11 @@ export function Editor({
             }
 
             if (event.key === "Escape" && !showLeaveWarning) {
+                if (isExportOpen) {
+                    event.preventDefault();
+                    setIsExportOpen(false);
+                    return;
+                }
                 if (isHistoryOpen) {
                     event.preventDefault();
                     setIsHistoryOpen(false);
@@ -327,6 +340,57 @@ export function Editor({
         } catch {
             // Ignore window control errors outside supported platforms.
         }
+    };
+
+    // Close the export menu when clicking outside of it.
+    useEffect(() => {
+        if (!isExportOpen) {
+            return;
+        }
+
+        const handlePointerDown = (event: MouseEvent) => {
+            if (
+                exportMenuRef.current &&
+                !exportMenuRef.current.contains(event.target as Node)
+            ) {
+                setIsExportOpen(false);
+            }
+        };
+
+        window.addEventListener("mousedown", handlePointerDown);
+        return () => window.removeEventListener("mousedown", handlePointerDown);
+    }, [isExportOpen]);
+
+    const handleExportMarkdown = () => {
+        triggerFileDownload(
+            getExportFilename(title, "md"),
+            content,
+            "text/markdown;charset=utf-8",
+        );
+        setIsExportOpen(false);
+    };
+
+    const handleExportHtml = () => {
+        triggerFileDownload(
+            getExportFilename(title, "html"),
+            exportToHtml(title, content),
+            "text/html;charset=utf-8",
+        );
+        setIsExportOpen(false);
+    };
+
+    const handleExportPlainText = () => {
+        triggerFileDownload(
+            getExportFilename(title, "txt"),
+            exportToPlainText(title, content),
+            "text/plain;charset=utf-8",
+        );
+        setIsExportOpen(false);
+    };
+
+    const handlePrintPdf = () => {
+        setIsExportOpen(false);
+        window.setTimeout(() => window.print(), 50);
     };
 
     // Periodically record local auto-snapshots while editing an existing document.
@@ -470,6 +534,58 @@ export function Editor({
                         role="group"
                         aria-label="Writing mode and window controls"
                     >
+                        <div className="editor-export-menu" ref={exportMenuRef}>
+                            <button
+                                className="editor-mode-button"
+                                type="button"
+                                aria-expanded={isExportOpen}
+                                aria-haspopup="menu"
+                                title="Export or print document"
+                                onClick={() => setIsExportOpen((prev) => !prev)}
+                            >
+                                Export
+                            </button>
+                            {isExportOpen ? (
+                                <div
+                                    className="editor-export-popover"
+                                    role="menu"
+                                    aria-label="Export format"
+                                >
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="editor-export-item"
+                                        onClick={handleExportMarkdown}
+                                    >
+                                        Markdown (.md)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="editor-export-item"
+                                        onClick={handleExportHtml}
+                                    >
+                                        HTML (.html)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="editor-export-item"
+                                        onClick={handleExportPlainText}
+                                    >
+                                        Plain Text (.txt)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="editor-export-item"
+                                        onClick={handlePrintPdf}
+                                    >
+                                        Print / Save as PDF…
+                                    </button>
+                                </div>
+                            ) : null}
+                        </div>
                         <button
                             className="editor-mode-button"
                             type="button"

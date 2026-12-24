@@ -1,9 +1,16 @@
 import {
     useEffect,
+    useRef,
     useState,
+    type ChangeEvent,
+    type DragEvent,
 } from "react";
-import { loadSavedDocuments, type SavedDocument } from "./documents";
+import { loadSavedDocuments, saveDocument, type SavedDocument } from "./documents";
 import type { DocumentSortOrder } from "./library";
+import {
+    deriveTitleFromImport,
+    isImportableFileName,
+} from "./importExport";
 import { Editor } from "./Editor";
 import { DocumentLibrary } from "./components/DocumentLibrary";
 import "./App.css";
@@ -32,6 +39,10 @@ function App() {
     const [refreshKey, setRefreshKey] = useState(0);
     const [searchQuery, setSearchQuery] = useState("");
     const [sortOrder, setSortOrder] = useState<DocumentSortOrder>("recent");
+    const [isDragActive, setIsDragActive] = useState(false);
+    const [importNotice, setImportNotice] = useState<string | null>(null);
+    const dragDepthRef = useRef(0);
+    const fileInputRef = useRef<HTMLInputElement>(null);
     // Reload the library after saving; ignore a late response if this effect was replaced.
     useEffect(() => {
         let cancelled = false;
@@ -102,6 +113,94 @@ function App() {
         setRefreshKey((key) => key + 1);
     };
 
+    // Import one or more .md / .txt files into ~/.butterflight/.
+    const importFiles = async (fileList: FileList | null) => {
+        if (!fileList || fileList.length === 0) {
+            return;
+        }
+
+        const files = Array.from(fileList);
+        const supported = files.filter((file) =>
+            isImportableFileName(file.name),
+        );
+        const skippedCount = files.length - supported.length;
+
+        if (supported.length === 0) {
+            setImportNotice(
+                "Only .md, .markdown, and .txt files can be imported.",
+            );
+            return;
+        }
+
+        let importedCount = 0;
+        for (const file of supported) {
+            try {
+                const content = await file.text();
+                const title = deriveTitleFromImport(file.name, content);
+                await saveDocument(null, title, content);
+                importedCount += 1;
+            } catch {
+                // Continue importing remaining files if one fails.
+            }
+        }
+
+        if (importedCount > 0) {
+            setRefreshKey((key) => key + 1);
+        }
+
+        const noun = importedCount === 1 ? "document" : "documents";
+        const skippedNote =
+            skippedCount > 0
+                ? ` (${skippedCount} unsupported ${skippedCount === 1 ? "file" : "files"} skipped)`
+                : "";
+        setImportNotice(
+            `Imported ${importedCount} ${noun}${skippedNote}.`,
+        );
+    };
+
+    const handleFileInputChange = (event: ChangeEvent<HTMLInputElement>) => {
+        void importFiles(event.currentTarget.files);
+        event.currentTarget.value = "";
+    };
+
+    const handleDragEnter = (event: DragEvent<HTMLDivElement>) => {
+        if (!event.dataTransfer.types.includes("Files")) {
+            return;
+        }
+        event.preventDefault();
+        dragDepthRef.current += 1;
+        setIsDragActive(true);
+    };
+
+    const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
+        if (!event.dataTransfer.types.includes("Files")) {
+            return;
+        }
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+    };
+
+    const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
+        if (!event.dataTransfer.types.includes("Files")) {
+            return;
+        }
+        event.preventDefault();
+        dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+        if (dragDepthRef.current === 0) {
+            setIsDragActive(false);
+        }
+    };
+
+    const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+        if (!event.dataTransfer.types.includes("Files")) {
+            return;
+        }
+        event.preventDefault();
+        dragDepthRef.current = 0;
+        setIsDragActive(false);
+        void importFiles(event.dataTransfer.files);
+    };
+
     if (isEditing) {
         return (
             <Editor
@@ -113,7 +212,13 @@ function App() {
     }
 
     return (
-        <div className="app-shell">
+        <div
+            className="app-shell"
+            onDragEnter={handleDragEnter}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+        >
             <header className="topbar">
                 <div className="brand-mark" aria-label="Butterflight">
                     <span className="brand-mark-icon" aria-hidden="true">
@@ -121,22 +226,54 @@ function App() {
                     </span>
                     <span>Butterflight</span>
                 </div>
-                <button
-                    className="new-document-button"
-                    type="button"
-                    onClick={startNewDocument}
-                    title="Create a new document (Ctrl/Cmd+N)"
-                >
-                    <NewDocumentIcon />
-                    <span>New document</span>
-                    <kbd className="new-document-shortcut" aria-hidden="true">⌘ N</kbd>
-                </button>
+                <div className="topbar-actions">
+                    <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".md,.markdown,.txt,text/markdown,text/plain"
+                        multiple
+                        hidden
+                        onChange={handleFileInputChange}
+                    />
+                    <button
+                        className="topbar-import-button"
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        title="Import Markdown or text files"
+                    >
+                        Import
+                    </button>
+                    <button
+                        className="new-document-button"
+                        type="button"
+                        onClick={startNewDocument}
+                        title="Create a new document (Ctrl/Cmd+N)"
+                    >
+                        <NewDocumentIcon />
+                        <span>New document</span>
+                        <kbd className="new-document-shortcut" aria-hidden="true">⌘ N</kbd>
+                    </button>
+                </div>
             </header>
 
             <main className="home-content">
                 <section className="welcome-section" aria-labelledby="welcome-title">
                     <h1 id="welcome-title">Welcome back.</h1>
                 </section>
+
+                {importNotice ? (
+                    <div className="library-import-notice" role="status">
+                        <span>{importNotice}</span>
+                        <button
+                            type="button"
+                            className="library-import-dismiss"
+                            onClick={() => setImportNotice(null)}
+                            aria-label="Dismiss import notice"
+                        >
+                            ×
+                        </button>
+                    </div>
+                ) : null}
 
                 <DocumentLibrary
                     documents={documents}
@@ -151,6 +288,15 @@ function App() {
                     onSortOrderChange={setSortOrder}
                 />
             </main>
+
+            {isDragActive ? (
+                <div className="library-drop-overlay" aria-hidden="true">
+                    <div className="library-drop-card">
+                        <h2>Drop to import</h2>
+                        <p>Release .md or .txt files to add them to your library.</p>
+                    </div>
+                </div>
+            ) : null}
         </div>
     );
 }
