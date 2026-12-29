@@ -788,3 +788,226 @@ a:focus-visible {
     color: var(--color-muted);
     font-size: 13px;
 }
+
+.template-shelf {
+    margin: 0 0 34px;
+    padding: 21px 20px 19px;
+    overflow: hidden;
+    border: 1px solid #e8e9ef;
+    border-radius: 14px;
+    background: #f0f2f8;
+}
+
+.template-shelf-heading {
+    margin: 0 1px 16px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.template-shelf-heading h2 {
+    margin: 0;
+    color: var(--color-heading);
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: -0.2px;
+}
+
+.template-shelf-heading > span {
+    color: var(--color-subtle);
+    font-size: 11px;
+}
+
+.template-shelf-track {
+    display: grid;
+    grid-auto-columns: 145px;
+    grid-auto-flow: column;
+    gap: 14px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 1px 1px 5px;
+    scroll-snap-type: x proximity;
+    scrollbar-color: #cbc9d2 transparent;
+    scrollbar-width: thin;
+}
+
+.template-card {
+    min-width: 0;
+    padding: 0;
+    display: grid;
+    grid-template-rows: 168px auto;
+    align-content: start;
+    gap: 7px;
+    border: 0;
+    border-radius: 8px;
+    color: inherit;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    scroll-snap-align: start;
+}
+
+.template-card:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.template-preview {
+    min-width: 0;
+    height: 168px;
+    padding: 11px 12px;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border: 1px solid #dcdde4;
+    border-radius: 3px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(35, 31, 45, 0.04);
+    transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.template-card:hover:not(:disabled) .template-preview {
+    transform: translateY(-2px);
+    border-color: #b8b3cc;
+    box-shadow: 0 5px 12px rgba(35, 31, 45, 0.1);
+}
+
+.template-preview-paper {
+    width: 100%;
+    height: 100%;
+    padding: 9px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    overflow: hidden;
+    border: 1px solid #f0eff2;
+    background: #fff;
+}
+
+.template-preview-kicker {
+    margin-bottom: 7px;
+    color: #8a8793;
+    font-size: 5px;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.template-preview-title {
+    max-width: 100%;
+    margin-bottom: 9px;
+    overflow: hidden;
+    color: #383643;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 10px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.template-preview-lines {
+    width: 100%;
+    height: 2px;
+    flex: 0 0 auto;
+    margin-bottom: 5px;
+    border-radius: 2px;
+    background: #e8e7eb;
+}
+
+.template-preview-lines-short {
+    width: 68%;
+    margin-bottom: 11px;
+}
+
+.template-preview-lines-mid {
+    width: 79%;
+}
+
+.template-preview-accent {
+    width: 41%;
+    height: 3px;
+    flex: 0 0 auto;
+    margin: 0 0 8px;
+    border-radius: 2px;
+    background: var(--color-accent);
+}
+
+.template-card-daily-journal .template-preview-accent {
+    background: #788b69;
+}
+
+.template-card-meeting-notes .template-preview-accent {
+    background: #c77d5b;
+}
+
+.template-card-blog-post .template-preview-accent,
+.template-card-essay .template-preview-accent {
+    background: #7189b1;
+}
+
+.template-card-project-plan .template-preview-accent {
+    background: #7a9a88;
+}
+
+.template-card-creative-writing .template-preview-accent {
+    background: #a17f9c;
+}
+
+.template-preview-blank {
+    background:
+        linear-gradient(#fff, #fff) padding-box,
+        #fff;
+}
+
+.template-preview-blank .new-document-icon {
+    width: 34px;
+    height: 34px;
+    color: var(--color-accent);
+    stroke-width: 1.5;
+}
+
+.template-card-title {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-heading);
+    font-size: 12px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.template-card-blank .template-preview {
+    border-style: dashed;
+    border-color: #c9c5d3;
+}
+
+.template-card-blank .template-preview-blank {
+    background: rgba(255, 255, 255, 0.9);
+}
+
+@media (max-width: 560px) {
+    .template-shelf {
+        margin-bottom: 29px;
+        padding: 17px 14px 14px;
+    }
+
+    .template-shelf-heading {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .template-shelf-track {
+        grid-auto-columns: 135px;
+        gap: 11px;
+    }
+
+    .template-card {
+        grid-template-rows: 157px auto;
+    }
+
+    .template-preview {
+        height: 157px;
+    }
+}

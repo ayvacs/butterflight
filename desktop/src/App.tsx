@@ -11,6 +11,11 @@ import {
     deriveTitleFromImport,
     isImportableFileName,
 } from "./importExport";
+import {
+    createDocumentFromTemplate,
+    DOCUMENT_TEMPLATES,
+    type DocumentTemplate,
+} from "./templates";
 import { Editor } from "./Editor";
 import { DocumentLibrary } from "./components/DocumentLibrary";
 import "./App.css";
@@ -41,6 +46,7 @@ function App() {
     const [sortOrder, setSortOrder] = useState<DocumentSortOrder>("recent");
     const [isDragActive, setIsDragActive] = useState(false);
     const [importNotice, setImportNotice] = useState<string | null>(null);
+    const [isCreatingTemplate, setIsCreatingTemplate] = useState(false);
     const dragDepthRef = useRef(0);
     const fileInputRef = useRef<HTMLInputElement>(null);
     // Reload the library after saving; ignore a late response if this effect was replaced.
@@ -87,6 +93,28 @@ function App() {
         window.addEventListener("keydown", handleShortcut);
         return () => window.removeEventListener("keydown", handleShortcut);
     }, []);
+
+    // Copy a template into ~/.butterflight/ and open it in the editor.
+    const handleSelectTemplate = async (template: DocumentTemplate) => {
+        if (isCreatingTemplate) {
+            return;
+        }
+
+        setIsCreatingTemplate(true);
+        try {
+            const created = await createDocumentFromTemplate(template);
+            setRefreshKey((key) => key + 1);
+            openDocument(created);
+        } catch (error: unknown) {
+            setImportNotice(
+                error instanceof Error
+                    ? error.message
+                    : `Unable to create document from ${template.label} template.`,
+            );
+        } finally {
+            setIsCreatingTemplate(false);
+        }
+    };
 
     // Open a blank editor for a new document.
     const startNewDocument = () => {
@@ -259,6 +287,53 @@ function App() {
             <main className="home-content">
                 <section className="welcome-section" aria-labelledby="welcome-title">
                     <h1 id="welcome-title">Welcome back.</h1>
+                </section>
+
+                <section className="template-shelf" aria-labelledby="template-shelf-title">
+                    <div className="template-shelf-heading">
+                        <h2 id="template-shelf-title">Start a new document</h2>
+                        <span>Choose a template or start with a blank page</span>
+                    </div>
+                    <div className="template-shelf-track">
+                        <button
+                            className="template-card template-card-blank"
+                            type="button"
+                            onClick={startNewDocument}
+                        >
+                            <span className="template-preview template-preview-blank" aria-hidden="true">
+                                <NewDocumentIcon />
+                            </span>
+                            <span className="template-card-title">Blank document</span>
+                        </button>
+                        {DOCUMENT_TEMPLATES.map((template) => (
+                            <button
+                                key={template.id}
+                                className={`template-card template-card-${template.id}`}
+                                type="button"
+                                disabled={isCreatingTemplate}
+                                onClick={() => void handleSelectTemplate(template)}
+                                aria-label={`Create document from ${template.label} template`}
+                            >
+                                <span className="template-preview" aria-hidden="true">
+                                    <span className="template-preview-paper">
+                                        <span className="template-preview-kicker">
+                                            {template.id.replace("-", " ")}
+                                        </span>
+                                        <span className="template-preview-title">
+                                            {template.label}
+                                        </span>
+                                        <span className="template-preview-lines" />
+                                        <span className="template-preview-lines template-preview-lines-short" />
+                                        <span className="template-preview-accent" />
+                                        <span className="template-preview-lines" />
+                                        <span className="template-preview-lines template-preview-lines-mid" />
+                                        <span className="template-preview-lines" />
+                                    </span>
+                                </span>
+                                <span className="template-card-title">{template.label}</span>
+                            </button>
+                        ))}
+                    </div>
                 </section>
 
                 {importNotice ? (
