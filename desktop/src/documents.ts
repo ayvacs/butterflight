@@ -5,6 +5,7 @@ import {
     readTextFile,
     writeTextFile,
 } from "@tauri-apps/plugin-fs";
+import { ensureDefaultDocuments } from "./defaultDocuments.ts";
 
 type DocumentColor = "lavender" | "peach" | "sage" | "blue";
 type ContentFormatVersion = 1 | 2;
@@ -380,6 +381,9 @@ export async function loadLibrary(): Promise<{
     documents: SavedDocument[];
     skippedTitles: string[];
 }> {
+    await ensureDefaultDocuments((title, content) =>
+        saveDocument(null, title, content),
+    );
     const { documents: entries } = await readManifest();
     return loadDocumentsFromEntries(entries, (file) =>
         readTextFile(`.butterflight/docs/${file}`, {
