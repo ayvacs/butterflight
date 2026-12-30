@@ -6,7 +6,7 @@ import { LinkNode } from "@lexical/link";
 import { ListItemNode, ListNode } from "@lexical/list";
 import { HorizontalRuleNode } from "@lexical/react/LexicalHorizontalRuleNode";
 import { HeadingNode, QuoteNode } from "@lexical/rich-text";
-import { createEditor } from "lexical";
+import { $getRoot, createEditor } from "lexical";
 import { createExcerpt } from "../src/documents.ts";
 
 test("imports and exports Markdown headings without flattening document content", () => {
@@ -20,14 +20,10 @@ test("imports and exports Markdown headings without flattening document content"
   });
 
   editor.update(() => {
-    $convertFromMarkdownString(markdown, TRANSFORMERS, undefined, { shouldPreserveNewLines: true });
+    $convertFromMarkdownString(markdown, TRANSFORMERS);
   }, { discrete: true });
 
-  const savedMarkdown = editor.getEditorState().read(() => $convertToMarkdownString(
-    TRANSFORMERS,
-    undefined,
-    { shouldPreserveNewLines: true },
-  ));
+  const savedMarkdown = editor.getEditorState().read(() => $convertToMarkdownString(TRANSFORMERS));
   assert.match(savedMarkdown, /^# Morning pages/m);
   assert.match(savedMarkdown, /\*\*bold\*\*/);
   assert.match(savedMarkdown, /^## Small observations/m);
@@ -60,15 +56,11 @@ test("imports and exports rich inline and block Markdown features", () => {
   });
 
   editor.update(() => {
-    $convertFromMarkdownString(markdown, TRANSFORMERS, undefined, {
-      shouldPreserveNewLines: true,
-    });
+    $convertFromMarkdownString(markdown, TRANSFORMERS);
   }, { discrete: true });
 
   const savedMarkdown = editor.getEditorState().read(() =>
-    $convertToMarkdownString(TRANSFORMERS, undefined, {
-      shouldPreserveNewLines: true,
-    }),
+    $convertToMarkdownString(TRANSFORMERS),
   );
 
   assert.match(savedMarkdown, /^> A quoted thought\./m);
@@ -79,6 +71,38 @@ test("imports and exports rich inline and block Markdown features", () => {
   assert.match(savedMarkdown, /\[a link\]\(https:\/\/example\.com\)/);
   assert.match(savedMarkdown, /^---$/m);
   assert.match(savedMarkdown, /```ts/m);
+});
+
+test("treats double newlines as two paragraphs with no blank line between them", () => {
+  const markdown = "First paragraph.\n\nSecond paragraph.";
+  const editor = createEditor({
+    namespace: "paragraph-spacing-test",
+    nodes: [HeadingNode, QuoteNode, LinkNode, CodeNode, ListNode, ListItemNode, HorizontalRuleNode],
+    onError(error) {
+      throw error;
+    },
+  });
+
+  editor.update(() => {
+    $convertFromMarkdownString(markdown, TRANSFORMERS);
+  }, { discrete: true });
+
+  const paragraphs = editor.getEditorState().read(() =>
+    $getRoot().getChildren().map((node) => ({
+      type: node.getType(),
+      text: node.getTextContent(),
+    })),
+  );
+
+  assert.deepEqual(paragraphs, [
+    { type: "paragraph", text: "First paragraph." },
+    { type: "paragraph", text: "Second paragraph." },
+  ]);
+
+  const savedMarkdown = editor.getEditorState().read(() =>
+    $convertToMarkdownString(TRANSFORMERS),
+  );
+  assert.equal(savedMarkdown, markdown);
 });
 
 test("createExcerpt strips block and inline Markdown without corrupting prose", () => {

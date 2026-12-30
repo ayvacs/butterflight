@@ -101,8 +101,6 @@ function EditorRestorePlugin({
             $convertFromMarkdownString(
                 restoreRequest.content,
                 TRANSFORMERS,
-                undefined,
-                { shouldPreserveNewLines: true },
             );
         });
     }, [editor, restoreRequest]);
@@ -472,8 +470,6 @@ export function Editor({
                   $convertFromMarkdownString(
                       initialContent,
                       TRANSFORMERS,
-                      undefined,
-                      { shouldPreserveNewLines: true },
                   );
               }
             : undefined,
@@ -488,11 +484,7 @@ export function Editor({
             const text = $getRoot().getTextContent().trim();
             setWordCount(text ? text.split(/\s+/).length : 0);
 
-            const nextContent = $convertToMarkdownString(
-                TRANSFORMERS,
-                undefined,
-                { shouldPreserveNewLines: true },
-            );
+            const nextContent = $convertToMarkdownString(TRANSFORMERS);
             if (nextContent !== content) {
                 setContent(nextContent);
                 markEdited();
