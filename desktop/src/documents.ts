@@ -325,16 +325,28 @@ async function readManifest(): Promise<Manifest> {
     return parseManifest(manifest);
 }
 
-// Load document text and the metadata needed to display and search the library.
-export async function loadSavedDocuments(): Promise<SavedDocument[]> {
-    const { documents: entries } = await readManifest();
-    // Read document files together so library metadata is ready in one pass.
-    return Promise.all(
-        entries.map(async (entry, index) => {
-            const rawContent = await readTextFile(
-                `.butterflight/docs/${entry.file}`,
-                { baseDir: BaseDirectory.Home },
-            );
+// Extract a readable message from Error instances, Tauri string rejections, or error objects.
+export function getErrorMessage(error: unknown, fallback: string): string {
+    if (error instanceof Error && error.message.trim() !== "") {
+        return error.message;
+    }
+    if (typeof error === "string" && error.trim() !== "") {
+        return error;
+    }
+    if (isRecord(error) && typeof error.message === "string" && error.message.trim() !== "") {
+        return error.message;
+    }
+    return fallback;
+}
+
+// Load documents from validated manifest entries while skipping individual unreadable files.
+export async function loadDocumentsFromEntries(
+    entries: ManifestEntry[],
+    readFile: (file: string) => Promise<string>,
+): Promise<{ documents: SavedDocument[]; skippedTitles: string[] }> {
+    const results = await Promise.allSettled(
+        entries.map(async (entry, index): Promise<SavedDocument> => {
+            const rawContent = await readFile(entry.file);
             const content = normalizeContent(rawContent, entry.contentFormatVersion);
 
             return {
@@ -349,6 +361,37 @@ export async function loadSavedDocuments(): Promise<SavedDocument[]> {
             };
         }),
     );
+
+    const documents: SavedDocument[] = [];
+    const skippedTitles: string[] = [];
+    results.forEach((result, index) => {
+        if (result.status === "fulfilled") {
+            documents.push(result.value);
+        } else {
+            skippedTitles.push(entries[index].title);
+        }
+    });
+
+    return { documents, skippedTitles };
+}
+
+// Load the library along with any document titles whose files could not be read.
+export async function loadLibrary(): Promise<{
+    documents: SavedDocument[];
+    skippedTitles: string[];
+}> {
+    const { documents: entries } = await readManifest();
+    return loadDocumentsFromEntries(entries, (file) =>
+        readTextFile(`.butterflight/docs/${file}`, {
+            baseDir: BaseDirectory.Home,
+        }),
+    );
+}
+
+// Load document text and the metadata needed to display and search the library.
+export async function loadSavedDocuments(): Promise<SavedDocument[]> {
+    const { documents } = await loadLibrary();
+    return documents;
 }
 
 // Find and load one document by its stable library ID.
@@ -360,10 +403,17 @@ export async function loadDocument(id: string): Promise<OpenDocument> {
     }
 
     const entry = entries[index];
-    const rawContent = await readTextFile(
-        `.butterflight/docs/${entry.file}`,
-        { baseDir: BaseDirectory.Home },
-    );
+    let rawContent: string;
+    try {
+        rawContent = await readTextFile(
+            `.butterflight/docs/${entry.file}`,
+            { baseDir: BaseDirectory.Home },
+        );
+    } catch {
+        throw new Error(
+            `The file "${entry.file}" for "${entry.title}" could not be read from ~/.butterflight/docs.`,
+        );
+    }
     const content = normalizeContent(rawContent, entry.contentFormatVersion);
 
     return {

@@ -5,7 +5,12 @@ import {
     type ChangeEvent,
     type DragEvent,
 } from "react";
-import { loadSavedDocuments, saveDocument, type SavedDocument } from "./documents";
+import {
+    getErrorMessage,
+    loadLibrary,
+    saveDocument,
+    type SavedDocument,
+} from "./documents";
 import type { DocumentSortOrder } from "./library";
 import {
     deriveTitleFromImport,
@@ -53,18 +58,27 @@ function App() {
     useEffect(() => {
         let cancelled = false;
 
-        void loadSavedDocuments()
-            .then((loadedDocuments) => {
+        void loadLibrary()
+            .then(({ documents: loadedDocuments, skippedTitles }) => {
                 if (!cancelled) {
+                    setLoadError(null);
                     setDocuments(loadedDocuments);
+                    if (skippedTitles.length > 0) {
+                        const noun =
+                            skippedTitles.length === 1 ? "document" : "documents";
+                        setImportNotice(
+                            `Could not load ${skippedTitles.length} ${noun} (file missing or unreadable): ${skippedTitles.join(", ")}.`,
+                        );
+                    }
                 }
             })
             .catch((error: unknown) => {
                 if (!cancelled) {
                     setLoadError(
-                        error instanceof Error
-                            ? error.message
-                            : "Unable to load documents from ~/.butterflight.",
+                        getErrorMessage(
+                            error,
+                            "Unable to load documents from ~/.butterflight.",
+                        ),
                     );
                 }
             })

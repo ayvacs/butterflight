@@ -20,7 +20,12 @@ import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { HeadingNode, QuoteNode } from "@lexical/rich-text";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $getRoot, type EditorState } from "lexical";
-import { loadDocument, saveDocument, type SavedDocument } from "./documents";
+import {
+    getErrorMessage,
+    loadDocument,
+    saveDocument,
+    type SavedDocument,
+} from "./documents";
 import { saveSnapshot, type DocumentSnapshot } from "./history";
 import { EditorFormattingPlugin } from "./components/EditorFormattingPlugin";
 import { EditorFocusPlugin } from "./components/EditorFocusPlugin";
@@ -152,6 +157,7 @@ export function Editor({
     const [documentId, setDocumentId] = useState(document?.id ?? null);
     const [content, setContent] = useState("");
     const [isLoading, setIsLoading] = useState(Boolean(document));
+    const [loadAttempt, setLoadAttempt] = useState(0);
     const [isSaving, setIsSaving] = useState(false);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [saveError, setSaveError] = useState<string | null>(null);
@@ -185,6 +191,8 @@ export function Editor({
         }
 
         let cancelled = false;
+        setIsLoading(true);
+        setLoadError(null);
 
         void loadDocument(document.id)
             .then((loadedDocument) => {
@@ -196,9 +204,10 @@ export function Editor({
             .catch((reason: unknown) => {
                 if (!cancelled) {
                     setLoadError(
-                        reason instanceof Error
-                            ? reason.message
-                            : "Unable to open this document.",
+                        getErrorMessage(
+                            reason,
+                            "Unable to open this document.",
+                        ),
                     );
                 }
             })
@@ -211,7 +220,7 @@ export function Editor({
         return () => {
             cancelled = true;
         };
-    }, [document]);
+    }, [document, loadAttempt]);
 
     // Track edits so the app can show save state and warn before leaving.
     const markEdited = () => {
@@ -655,6 +664,30 @@ export function Editor({
                     <p className="editor-loading" role="status">
                         Opening your document...
                     </p>
+                </main>
+            ) : document && loadError ? (
+                <main className="editor-workspace">
+                    <div className="editor-document">
+                        <p className="editor-error" role="alert">
+                            {loadError}
+                        </p>
+                        <div className="leave-warning-actions">
+                            <button
+                                className="secondary-button"
+                                type="button"
+                                onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+                            >
+                                Try again
+                            </button>
+                            <button
+                                className="secondary-button"
+                                type="button"
+                                onClick={onClose}
+                            >
+                                Back to Library
+                            </button>
+                        </div>
+                    </div>
                 </main>
             ) : (
                 <LexicalComposer initialConfig={config}>
